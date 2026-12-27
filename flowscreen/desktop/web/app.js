@@ -32,6 +32,7 @@ $('exit').onclick=()=>modal('退出 FlowScreen？','<p>退出后，控制台和�
 let exiting=false;
 async function exitProgram(){
  if(pending)throw Error('正在保存设置，请稍后再试');
+ if(hasDrafts())throw Error('请先保存或取消标记为草稿的页面');
  exiting=true;serial++;
  try{
   const response=await fetch('/api/control',{method:'POST',headers:{'Content-Type':'application/json','X-Flow':token},body:JSON.stringify({action:'exit'})});
@@ -56,7 +57,7 @@ async function exitProgram(){
  $('stopped').querySelector('h2').textContent='程序仍在运行';
  $('stopped').querySelector('p').textContent='请刷新页面重试，或右键托盘图标退出。';
 }
-$('help').onclick=()=>modal('使用说明','<p><b>点选即切换</b><br>点页面名称即可切到水冷屏。勾选框只控制页面是否加入右 Ctrl + ← / → 轮换。轮换中可以拖动排序。</p><p><b>自由布局</b><br>点预览上方的「自由布局」，从「添加组件」选择信息卡片或页面库素材。点选图层后拖动，滚轮调整大小。媒体可以单独调整取景和画框。切回原版后，已编辑的布局仍然保留。</p><p><b>单独设置外观</b><br>时间、温度和指示器按页自动保存。重置只恢复当前页。沿用外观会复制另一页的设置，之后两页仍可分开修改。</p><p><b>AI 多任务</b><br>按任务数量分别设置内容、时钟和提醒。绿点表示实屏当前布局。选择数字或预览状态只会更换网页示例，改动会自动保存，并在实屏满足对应任务数量时生效。待处理任务计入总数。点「返回实屏」继续跟随。</p><p><b>实时显示</b><br>保持独立程序和快捷键助手运行即可关闭网页。CPU 温度由后台 Core Temp 提供。AI 额度取自最近一次本机记录。</p>');
+$('help').onclick=()=>modal('使用说明','<p><b>点选即切换</b><br>点页面名称即可切到水冷屏。勾选框只控制页面是否加入右 Ctrl + ← / → 轮换。轮换中可以拖动排序。</p><p><b>编辑布局</b><br>拖动图层调整位置，滚轮调整大小。编辑时实屏同步预览，切页后回来可继续。保存只更新当前页，取消恢复编辑前的布局。关闭控制台会放弃未保存的草稿。</p><p><b>布局模板</b><br>素材页可套用模板，也可将当前设计保存为模板。模板单独保存，不受取消编辑影响。恢复默认布局后可撤销。</p><b>AI 多任务</b><br>按任务数量分别设置内容、时钟和提醒。绿点表示实屏当前布局。选择数字或预览状态只会更换网页示例，改动会自动保存，并在实屏满足对应任务数量时生效。待处理任务计入总数。点「返回实屏」继续跟随。</p><p><b>实时显示</b><br>保持独立程序和快捷键助手运行即可关闭网页。CPU 温度由后台 Core Temp 提供。AI 额度取自最近一次本机记录。</p>');
 function btn(label,cls,html,click){let b=document.createElement('button');b.title=label;b.setAttribute('aria-label',label);b.className=cls;b.innerHTML=html;b.onclick=click;return b}
 function choice(k,v,label,html,color){
  const b=btn(label,'',html,()=>edit({[k]:v}));b.dataset.val=v;
@@ -264,7 +265,7 @@ function move(k,to){const list=state.order.filter(x=>x!==k);list.splice(to,0,k);
 function choose(k){if(k===selected)return;selected=k;draft=state.styles[k];post({action:'show',id:k})}
 function rows(){
  const list=rot?state.order:Object.keys(state.pages);
- const key=JSON.stringify([rot,state.pages,state.loops,state.mode,state.order,state.first,state.online,state.generation===state.ack,selected]);
+ const key=JSON.stringify([rot,state.pages,state.loops,state.mode,state.order,state.first,state.layoutEditors,state.online,state.generation===state.ack,selected]);
  if(key!==rowsKey){
  rowsKey=key;
  $('copy').replaceChildren(new Option('从其他页面复制…',''),...Object.keys(state.pages).filter(k=>k!==selected && k!=='multi'&&!state.videos?.[k]).map(k=>new Option(state.pages[k],k)));
@@ -281,6 +282,7 @@ function rows(){
    r.ondrop=e=>{e.preventDefault();r.classList.remove('over');if(drag&&drag!==k)move(drag,i);drag=null};r.ondragend=()=>{drag=null;r.classList.remove('over')};
   }
   const item=btn('显示'+name,'choose','<img alt="" class="thumb"><span class="name"></span>',()=>choose(k));
+  item.classList.toggle('hasDraft',!!state.layoutEditors?.[k]);
   item.firstChild.src=(state.videos?.[k]?'/wall/thumb?id=':'/strip?id=')+encodeURIComponent(k);item.lastChild.textContent=name;
   if(state.mode===k&&['Flow480','simulator'].includes(state.online)&&state.generation===state.ack)item.insertAdjacentHTML('beforeend','<span class="live" title="当前显示"></span>');
   r.append(item);
@@ -400,13 +402,15 @@ function render(){
  label.title=output?output.model+' · '+transport+' · 旋转 '+output.rotation+'°'+(output.width!==output.height?' · 实屏自动重排，编辑区为方形基准画布':''):'编辑画布';
  $('status').title=label.title;
  $('title').textContent=state.pages[selected];
+ if(inLayout()&&selected==='multi'&&!editing()&&scenePin!==null)return;
  if(inLayout()||state.videos?.[selected]){
   $('status').classList.toggle('on',synced);
-  $('status').textContent=state.sleeping?'实屏已熄屏':direct?(state.online==='simulator'?'本机预览':transport)+(inLayout()?' · 自由布局':' · 全屏视频'):'实屏未连接';
+  $('status').textContent=state.sleeping?'实屏已熄屏':direct?(state.online==='simulator'?'本机预览':transport)+(editing()?' · 实时预览':inLayout()?'':' · 全屏视频'):'实屏未连接';
   $('sync').classList.toggle('ok',synced);
-  $('sync').textContent=pending?'正在保存…':state.sleeping?'亮屏后恢复播放':synced?(state.online==='simulator'?'本机预览已更新':'已发送到水冷屏'):'等待画面…';
+  $('sync').textContent=pending?(editing()?'正在同步…':'正在保存…'):state.sleeping?'亮屏后恢复播放':synced?(state.online==='simulator'?'本机预览已更新':'已发送到水冷屏'):'等待画面…';
   $('hint').textContent=(isLocal(selected)?'本地视频':'Wallpaper Engine')+' · 拖动取景 · 滚轮缩放';
   if(inLayout())$('hint').textContent=layoutHint();
+  if(editing()&&!pending&&!state.sleeping&&synced)$('sync').textContent='实时预览 · 尚未保存';
   const cache=state.videoCache;
   if(cache)$('hint').textContent+=' · 视频缓存共 '+(cache.used/1048576).toFixed(1)+' / '+cache.limit/1048576+' MiB';
   lastId='';return
@@ -452,7 +456,7 @@ function warning(msg){$('alert').textContent=msg;$('alert').hidden=!msg}
 $('popDisplay').onclick=()=>window.open('/display','FlowScreenDisplay','popup,width=670,height=600');
 function update(res){
  // Reload only our local control panel after an asset update, never while editing.
- if(res.uiRev && document.documentElement.dataset.build!==res.uiRev && !pending && !$('modal').open){
+ if(res.uiRev && document.documentElement.dataset.build!==res.uiRev && !pending && !hasDrafts() && !$('modal').open){
   location.reload();return
  }
  lastState=JSON.stringify(res);
@@ -468,7 +472,7 @@ function post(body,toast,onError){
  async function send(){
   let res;
   try{
-   const r=await fetch('/api/control',{method:'POST',headers:{'Content-Type':'application/json','X-Flow':token},body:JSON.stringify(body),keepalive:body.action==='appearance'||body.action==='layout'});
+   const r=await fetch('/api/control',{method:'POST',headers:{'Content-Type':'application/json','X-Flow':token},body:JSON.stringify(body),keepalive:['appearance','saveLayout','cancelLayout'].includes(body.action)});
    const data=await r.json();if(!r.ok)throw Error(data.error||'连接已更新，请重试');
    res=data;if(toast)notify(toast);return res
   }catch(e){if(onError)onError(e.message);else notify(e.message)}

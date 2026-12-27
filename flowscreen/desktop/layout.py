@@ -168,7 +168,7 @@ def validate(page, spec, sources):
 
 
 def active(cfg, key):
-    spec = cfg.get("layouts", {}).get(key)
+    spec = cfg.get("layoutPreview", {}).get(key, cfg.get("layouts", {}).get(key))
     return spec if spec and spec["enabled"] else None
 
 

@@ -1,9 +1,89 @@
 'use strict';
-// Each page keeps a separate composition. The existing editor owns the classic version.
+// A tab owns its drafts across page switches. Only Save commits a layout.
 const layerNames={media:'素材',glass:'玻璃光带',clock:'时间',date:'日期',cpu:'CPU',gpu:'GPU',perf:'性能曲线',memory:'内存空间',week:'一周日历',ai:'AI 监控',multi:'AI 多任务'};
 const layerFonts={wide:'宽体',electro:'电子',segment:'数码管'};
 const layerColors={white:'纯白',ice:'冰蓝',mint:'薄荷'};
-const layoutHistory=new Map();
+const layoutHistory=new Map(),editor=crypto.randomUUID();
+const editing=()=>state?.layoutEditors?.[selected]===editor;
+const hasDrafts=()=>Object.values(state?.layoutEditors||{}).includes(editor);
+function overview(spec,visible){
+ const movie=state.videos?.[selected],other=state.layoutEditors[selected];
+ $('overviewState').textContent=other?'其他窗口编辑中':'已保存';
+ const rows=$('overviewRows');
+ const entries=visible.slice().reverse().map(k=>{
+  const item=spec.layers[k];
+  let detail=item.size+'%';
+  if(k==='media')detail=item.size+'% × '+spec.height+'%';
+  else if(k==='cpu'||k==='gpu')detail=({ring:'圆环',tick:'刻度环',bar:'横向条',steps:'分段条',badge:'数字'})[item.look]||detail;
+  return [layerName(k),detail]
+ });
+ if(!entries.length)entries.push(['暂无显示内容','点击编辑布局']);
+ const signature=JSON.stringify(entries);
+ if(rows.dataset.items!==signature){
+  rows.dataset.items=signature;rows.replaceChildren();
+  for(const [title,value] of entries){
+   const row=document.createElement('div'),name=document.createElement('span'),size=document.createElement('small');
+   row.className='field';name.textContent=title;size.textContent=value;
+   row.append(name,size);rows.append(row)
+  }
+ }
+ $('movieInfo').hidden=!movie;
+ if(movie){
+  const title=$('movieTitle');
+  if(document.activeElement!==title||title.dataset.page!==selected){
+   title.dataset.page=selected;title.value=state.pages[selected]
+  }
+  $('movieDuration').hidden=!isScene(selected);
+  if(isScene(selected))$('movieDuration').textContent='场景循环 '+(state.loops?.[selected]?.seconds||5)+' 秒 · 调整时长'
+ }
+}
+function initEditor(){
+ $('movieTitle').onchange=e=>{
+  if(e.target.dataset.page===selected)editWall({},e.target.value.trim()||state.pages[selected]);
+ };
+ $('movieDuration').onclick=()=>$('editLength').click();
+ $('layoutOpen').onclick=()=>{
+  const id=selected,takeOver=state.layoutEditors[id];
+  const begin=()=>{
+   if(id!==selected)return;
+   layoutHistory.delete(id);undoStamp=0;layerPage='';fieldSignature='';listSignature='';
+   return post({action:'beginLayout',id,editor,takeOver})
+  };
+  if(!takeOver)return begin();
+  modal('接手这份草稿？','<p>另一个窗口正在编辑此页。接手后会保留当前调整，原窗口将停止编辑。</p>',()=>{$('modal').close();return begin()},'接手编辑');
+  $('cancelExit').hidden=false
+ };
+ for(const [button,action,text] of [['layoutSave','saveLayout','已保存当前页面'],['layoutCancel','cancelLayout','已恢复编辑前的布局']]){
+  $(button).onclick=async()=>{
+   if(!editing()||pending)return;
+   const id=selected;
+   if(await post({action,id,editor},text))layoutHistory.delete(id)
+  }
+ }
+ $('priorLayout').onclick=()=>{
+  rememberLayout();
+  post({action:'layout',editor,id:selected,preset:'prior'},'已导入历史布局，可撤销')
+ };
+ $('layoutDefault').onclick=()=>{
+  const id=selected;
+  modal('恢复默认布局？','<p>仅将本页的图层和取景恢复到初始状态。可撤销，点击保存后才会保留。已存模板不受影响。</p>',()=>{
+   $('modal').close();
+   if(id!==selected||!editing())return;
+   rememberLayout();layerKey=layerPrimary();layerMode='crop';
+   return post({action:'layout',id,editor,preset:'default'},'已恢复默认布局，可撤销')
+  },'恢复默认布局');
+  $('cancelExit').hidden=false
+ };
+ window.addEventListener('beforeunload',e=>{
+  if(!exiting&&hasDrafts()){e.preventDefault();e.returnValue=true}
+ });
+ window.addEventListener('pagehide',()=>{
+  if(!token||exiting||!hasDrafts())return;
+  fetch('/api/control',{method:'POST',headers:{'Content-Type':'application/json','X-Flow':token},
+   body:JSON.stringify({action:'closeEditor',editor}),keepalive:true}).catch(()=>{})
+ });
+ window.addEventListener('pageshow',e=>{if(e.persisted)refresh()})
+}
 let layerPage='',layerKey='',layerMode='crop',layerDrag=null,layerLast=0,fieldSignature='',listSignature='',undoStamp=0;
 const layoutSpec=()=>state?.layouts?.[selected];
 const inLayout=()=>!!layoutSpec()?.enabled;
@@ -12,7 +92,8 @@ const layerMedia=()=>Object.fromEntries(Object.entries(state.pages).filter(([k])
 const layerName=k=>k==='media'?(layoutSpec().source.startsWith('u')?'图片':isScene(layoutSpec().source)?'场景':'视频'):layerNames[k];
 const layoutCrop=()=>layerKey==='media'&&layerMode==='crop';
 function layoutHint(){
- if(state.sleeping)return '实屏已熄屏，布局已保存';
+ if(!editing())return state.layoutEditors[selected]?'其他窗口正在编辑此页':'点击「编辑布局」调整画面和组件';
+ if(state.sleeping)return '实屏已熄屏，保存后亮屏生效';
  if(!layerKey)return '点「添加组件」选择内容';
  return layoutCrop()?'拖动取景 · 滚轮缩放 · 选「移动画框」改变位置':'点选图层并拖动 · 滚轮调整大小';
 }
@@ -26,10 +107,10 @@ function rememberLayout(field){
 }
 function saveLayout(spec){
  state.layouts[selected]=spec;
- return post({action:'layout',id:selected,spec});
+ return post({action:'layout',editor,id:selected,spec});
 }
 function modifyLayer(edit,field){
- if(!inLayout())return;
+ if(!editing())return;
  rememberLayout(field);
  const spec=structuredClone(layoutSpec());
  edit(spec,spec.layers[layerKey]);
@@ -204,7 +285,7 @@ function initFrameTools(){
  }
 }
 function setCanvasColor(color){
- if(!inLayout()||layerKey!=='media'||layoutSpec().background===color)return;
+ if(!editing()||layerKey!=='media'||layoutSpec().background===color)return;
  modifyLayer(s=>s.background=color,'canvasColor')
 }
 function frameTools(spec,item){
@@ -228,7 +309,7 @@ function initStyles(){
   modal('保存为模板','<p>保存组件、样式、图层顺序、画框尺寸和底色。套用时保留目标页的素材、缩放与取景位置。</p><input id="templateName" maxlength="24" placeholder="输入模板名称" aria-label="模板名称"><p id="templateProblem" role="status"></p>',async()=>{
    const field=$('templateName'),name=field.value.trim(),problem=$('templateProblem');
    if(!name){problem.textContent='请输入模板名称';field.focus();return}
-   const res=await post({action:'saveTemplate',id:page,name},null,msg=>problem.textContent=msg);
+   const res=await post({action:'saveTemplate',editor,id:page,name},null,msg=>problem.textContent=msg);
    if(!res||field!==$('templateName'))return;
    $('modal').close();$('savedStyles').value=res.result;notify('模板已保存 · '+name);
   },'保存模板');
@@ -239,7 +320,7 @@ function initStyles(){
   const template=$('savedStyles').value;
   if(!template)return;
   rememberLayout();layerKey='media';layerMode='crop';
-  post({action:'layout',id:selected,template},'已套用模板，可撤销')
+  post({action:'layout',editor,id:selected,template},'已套用模板，可撤销')
  };
  $('deleteStyle').onclick=()=>{
   const template=$('savedStyles').value;
@@ -252,24 +333,41 @@ function initStyles(){
 }
 function layoutView(){
  const spec=layoutSpec(),active=inLayout(),frame=$('layoutFrame');
- $('layoutOpen').textContent=active?'切回原版':spec?'继续自由布局':'自由布局';
- $('layoutOpen').setAttribute('aria-pressed',active);
- $('layoutPane').hidden=!active;
+ const edit=editing(),multi=selected==='multi'&&!edit;
+ $('layoutOpen').hidden=edit;$('layoutOpen').disabled=!!pending;
+ $('layoutOpen').textContent=state.layoutEditors[selected]&&!edit?'接手编辑':'编辑布局';
+ $('editActions').hidden=!edit;
+ $('layoutSave').disabled=$('layoutCancel').disabled=!!pending;
+ $('layoutPane').hidden=!edit;
+ $('priorLayout').hidden=!state.priorLayouts.includes(selected);
+ $('overview').hidden=!active||edit||multi;
+ frame.classList.toggle('editable',edit);
+ if(!edit){$('layerBox').hidden=true;layerDrag=null;layerPage=''}
  if(!active){
   wallStream(frame,null);$('layerBox').hidden=true;layerPage='';layerDrag=null;return false
  }
  document.body.dataset.page=selected;
- if(layerPage!==selected){
+ if(edit&&layerPage!==selected){
   layerPage=selected;layerKey=layerPrimary();layerMode='crop';layerDrag=null;
  }
- scenePin=null;demoEvent='';demoPage=0;
- $('previewLabel').textContent='屏幕预览';
+ if(!multi){scenePin=null;demoEvent='';demoPage=0}
+ $('previewLabel').textContent=edit?'编辑布局':'屏幕预览';
  $('glass').pause();
  for(const k of ['face','glass','strip','backToLive','multiFrame','classic','scenes'])$(k).hidden=true;
  wallView(false);
+ if(multi){
+  $('scenes').hidden=false;sceneUI();
+  if(scenePin!==null){
+   wallStream(frame,null);$('multiFrame').hidden=false;showDemo();return true
+  }
+ }
  const show=state.mode===selected&&!document.hidden&&!state.sleeping&&!exiting&&!$('wallDialog').open;
  wallStream(frame,show?'/wall/live?id='+selected:null);
  const visible=spec.order.filter(k=>spec.layers[k].on).reverse();
+ if(!edit){
+  if(!multi)overview(spec,visible);
+  return true
+ }
  if(!visible.includes(layerKey))layerKey=visible[0]||'';
  renderStyles(spec);
  $('layoutUndo').disabled=!layoutHistory.get(selected)?.length;
@@ -302,18 +400,14 @@ function moveLayer(s,k,front){
 }
 function initLayout(){
  initStyles();
- $('layoutOpen').onclick=()=>{
-  const spec=layoutSpec();
-  if(spec)saveLayout({...spec,enabled:!spec.enabled});
-  else post({action:'layout',id:selected,preset:'current'});
- };
+ initEditor();
  $('layoutUndo').onclick=()=>{
   const item=layoutHistory.get(selected)?.pop();
   if(item){undoStamp=0;saveLayout(item.spec)}
  };
  for(const b of $('layoutTemplates').children)b.onclick=()=>{
   rememberLayout();layerKey='media';layerMode='crop';
-  post({action:'layout',id:selected,preset:b.dataset.preset});
+  post({action:'layout',editor,id:selected,preset:b.dataset.preset});
  };
  $('layerAdd').onchange=e=>{
   const key=e.target.value;e.target.value='';
@@ -333,7 +427,7 @@ function initLayout(){
  const frame=$('layoutFrame');
  frame.onerror=()=>{if(frame.hasAttribute('src'))frame.removeAttribute('src')};
  frame.onpointerdown=e=>{
-  if(!inLayout()||!e.isPrimary||e.button!==0)return;
+  if(!editing()||!e.isPrimary||e.button!==0)return;
   const s=layoutSpec(),bounds=frame.getBoundingClientRect();
   const x=(e.clientX-bounds.left)*100/bounds.width,y=(e.clientY-bounds.top)*100/bounds.height;
   const hit=s.order.slice().reverse().find(k=>{
@@ -368,7 +462,7 @@ function initLayout(){
  };
  frame.onlostpointercapture=()=>layerDrag=null;
  frame.addEventListener('wheel',e=>{
-  if(!layerKey||!inLayout()||e.ctrlKey||!e.deltaY)return;
+  if(!layerKey||!editing()||e.ctrlKey||!e.deltaY)return;
   e.preventDefault();
   const delta=Math.sign(e.deltaY);
   modifyLayer((s,l)=>{

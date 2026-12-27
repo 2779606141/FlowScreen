@@ -325,6 +325,9 @@ class Controller:
             for a, k in self.cfg.get("mediaLinks", {}).items()
             if k in self.custom or k in self.videos
         }
+        # While editing, layouts is the live view. A new controller always
+        # starts from the committed settings, never a renderer preview.
+        self.layout_edits = {}
         self.layouts = {}
         for key, spec in self.cfg.get("layouts", {}).items():
             if key in self.names:
@@ -368,8 +371,11 @@ class Controller:
         )
         if self.media_links:
             cfg["mediaLinks"] = self.media_links
-        if self.layouts:
-            cfg["layouts"] = self.layouts
+        saved = self.saved_layouts()
+        if saved:
+            cfg["layouts"] = saved
+        if self.mode in self.layout_edits:
+            cfg["layoutPreview"] = {self.mode: self.layouts[self.mode]}
         for attempt in range(4):
             try:
                 store(CONF, cfg)
@@ -415,6 +421,12 @@ class Controller:
                 uiRev=web_version(),
                 pages=dict(self.names),
                 layouts=self.layouts.copy(),
+                layoutEditors={k: v[0] for k, v in self.layout_edits.items()},
+                priorLayouts=[
+                    k
+                    for k, (_, prior) in self.layout_edits.items()
+                    if prior and not prior["enabled"]
+                ],
                 mediaTemplates={key: v["name"] for key, v in self.templates.items()},
                 aspect={k: layout.aspect(media_path(k)) for k in self.custom},
                 videoAspects={
@@ -513,6 +525,67 @@ class Controller:
             self.styles.pop(key)
             raise
 
+    def saved_layouts(self):
+        saved = self.layouts.copy()
+        for key, (_, original) in self.layout_edits.items():
+            if original is None:
+                saved.pop(key, None)
+            else:
+                saved[key] = original
+        return saved
+
+    def edit_layout(self, data):
+        action = data["action"]
+        owner = data.get("editor")
+        if not isinstance(owner, str) or not 1 <= len(owner) <= 64:
+            raise ValueError("请重新打开布局编辑器")
+        drafts = self.layout_edits.copy()
+        layouts = self.layouts.copy()
+        if action == "closeEditor":
+            keys = [k for k, (tab, _) in drafts.items() if tab == owner]
+            if not keys:
+                return
+        else:
+            keys = [data["id"]]
+        for key in keys:
+            if key not in self.names:
+                raise ValueError("页面不存在")
+            if action == "beginLayout":
+                if key in drafts:
+                    other, original = drafts[key]
+                    if data.get("takeOver") != other:
+                        raise ValueError("此页正在其他窗口编辑")
+                else:
+                    original = layouts.get(key)
+                    if not original or not original["enabled"]:
+                        # Match the currently displayed classic page on first edit.
+                        spec = layout.preset(
+                            key,
+                            self.styles[key],
+                            "current",
+                            self.videos.get(key, {}).get("options"),
+                        )
+                        layouts[key] = layout.validate(
+                            key, spec, self.videos.keys() | self.custom.keys()
+                        )
+                drafts[key] = (owner, original)
+            else:
+                if key not in drafts or drafts[key][0] != owner:
+                    raise ValueError("编辑状态已改变，请重新打开布局编辑器")
+                _, original = drafts.pop(key)
+                if action != "saveLayout":
+                    if original is None:
+                        del layouts[key]
+                    else:
+                        layouts[key] = original
+        previous = self.layouts, self.layout_edits
+        self.layouts, self.layout_edits = layouts, drafts
+        try:
+            self.save()
+        except Exception:
+            self.layouts, self.layout_edits = previous
+            raise
+
     def manage_template(self, data):
         templates = self.templates.copy()
         if data["action"] == "deleteTemplate":
@@ -537,7 +610,7 @@ class Controller:
             ):
                 raise ValueError("模板名称需为 1 至 24 个可显示字符")
             name = name.strip()
-            if name in ("纯画面", "全屏悬浮", "经典光带") or any(
+            if name in ("纯画面", "简约时钟", "双温仪表") or any(
                 t["name"].casefold() == name.casefold() for t in templates.values()
             ):
                 raise ValueError("此名称已使用，请换一个名称")
@@ -643,13 +716,33 @@ class Controller:
                 self.videos[key] = dict(self.videos[key], title=title, options=options)
                 self.names[key] = title
                 self.save()
+            elif action in ("beginLayout", "saveLayout", "cancelLayout", "closeEditor"):
+                self.edit_layout(data)
             elif action in ("saveTemplate", "deleteTemplate"):
+                if (
+                    action == "saveTemplate"
+                    and data.get("editor")
+                    != self.layout_edits.get(data["id"], (None,))[0]
+                ):
+                    raise ValueError("编辑状态已改变，请重新打开布局编辑器")
                 result = self.manage_template(data)
             elif action == "layout":
                 k = data["id"]
                 if k not in self.names:
                     raise ValueError("页面不存在")
-                if "template" in data:
+                if data.get("editor") != self.layout_edits.get(k, (None,))[0]:
+                    raise ValueError("编辑状态已改变，请重新打开布局编辑器")
+                if data.get("preset") == "prior":
+                    prior = self.layout_edits.get(k, (None, None))[1]
+                    if not prior or prior["enabled"]:
+                        raise ValueError("没有可导入的历史布局")
+                    spec = dict(prior, enabled=True)
+                elif data.get("preset") == "default":
+                    kind = (
+                        "plain" if k in self.videos or k in self.custom else "current"
+                    )
+                    spec = layout.preset(k, liveface.preset(k), kind)
+                elif "template" in data:
                     entry = self.templates.get(data["template"])
                     current = self.layouts.get(k)
                     if not entry or not current or not current["source"]:
@@ -702,6 +795,11 @@ class Controller:
                     or k == self.mode
                 ):
                     raise ValueError("请先将素材移出轮换并切换到其他页面")
+                if k in self.layout_edits or any(
+                    original and original["source"] == k
+                    for _, original in self.layout_edits.values()
+                ):
+                    raise ValueError("请先保存或取消相关页面的布局编辑")
                 for page, spec in self.layouts.items():
                     if (
                         page != k
@@ -709,7 +807,7 @@ class Controller:
                         and spec["layers"]["media"]["on"]
                     ):
                         raise ValueError(
-                            f"请先在「{self.names[page]}」的自由布局中隐藏或更换此素材"
+                            f"请先在「{self.names[page]}」的布局中隐藏或更换此素材"
                         )
                 for page, spec in list(self.layouts.items()):
                     if page != k and spec["source"] == k:

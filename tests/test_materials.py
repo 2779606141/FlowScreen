@@ -139,6 +139,52 @@ class Materials(unittest.TestCase):
         self.assertEqual(self.p.Controller().layouts["v123"], updated)
         self.assertEqual(self.p.Controller().templates, {})
 
+    def test_layout_session(self):
+        from flowscreen.desktop import layout
+
+        c = self.p.Controller()
+        key = "v123"
+        c.add_movie(key, "Test")
+        c.change(key)
+        original = c.layouts[key]
+
+        def edit(action, **kw):
+            return c.apply(dict(action=action, editor="tab", id=key, **kw))
+
+        edit("beginLayout")
+        edit("layout", preset="band")
+        preview = c.layouts[key]
+        self.assertNotEqual(original, preview)
+        self.assertEqual(layout.active(self.p.read(self.p.CONF), key), preview)
+        self.assertEqual(self.p.Controller().layouts[key], original)
+        with self.assertRaises(ValueError):
+            c.apply(dict(action="saveLayout", editor="other", id=key))
+        c.change("glass")
+        c.change(key)
+        self.assertEqual(c.layouts[key], preview)
+        edit("cancelLayout")
+        self.assertEqual(c.layouts[key], original)
+        edit("beginLayout")
+        edit("layout", preset="band")
+        edit("saveLayout")
+        self.assertEqual(self.p.Controller().layouts[key], preview)
+        edit("beginLayout")
+        edit("layout", preset="default")
+        self.assertEqual(c.layouts[key], original)
+        c.apply(dict(action="beginLayout", editor="tab", id="glass"))
+        edit("closeEditor")
+        self.assertNotIn("glass", c.layouts)
+        self.assertEqual(c.layouts[key], preview)
+        self.assertNotIn("layoutPreview", self.p.read(self.p.CONF))
+        c.apply(dict(action="layout", id=key, spec=dict(preview, enabled=False)))
+        self.assertIn(key, edit("beginLayout")["priorLayouts"])
+        edit("layout", preset="prior")
+        self.assertEqual(c.layouts[key], preview)
+        edit("cancelLayout")
+        self.assertFalse(c.layouts[key]["enabled"])
+        with self.assertRaises(ValueError):
+            edit("layout", preset="plain")
+
     def test_full_band_and_custom_frame(self):
         from flowscreen.desktop import layout, wallpaper
 

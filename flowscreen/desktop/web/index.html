@@ -16,21 +16,29 @@
 <div class="field">快捷切换<div class="keys"><kbd>右 Ctrl</kbd> + <kbd>←</kbd><kbd>→</kbd></div></div></div>
 </section>
 <section class="center">
-<div class="heading"><h2 id="previewLabel">屏幕预览</h2><button id="backToLive" class="follow" hidden>返回实屏</button><button class="light" id="layoutOpen">自由布局</button><span class="resolution">480 × 480</span></div>
+<div class="heading"><h2 id="previewLabel">屏幕预览</h2><button id="backToLive" class="follow" hidden>返回实屏</button><button class="light" id="layoutOpen" disabled>编辑布局</button>
+<div id="editActions" hidden><button class="light" id="layoutUndo"><i data-i="undo"></i>撤销</button><button class="light" id="layoutCancel">取消</button><button class="primary" id="layoutSave">保存</button></div><span class="resolution">480 × 480</span></div>
 <div class="stage"><div class="frame"><div class="screen">
-<img id="layoutFrame" hidden alt="自由布局实时画面" draggable="false"><div id="layerBox" hidden></div>
+<img id="layoutFrame" hidden alt="布局实时画面" draggable="false"><div id="layerBox" hidden></div>
 <img id="wallFrame" hidden alt="全屏视频预览">
 <video id="glass" src="/glass.mp4" muted playsinline loop preload="none"></video><img id="strip" alt=""><img id="face" hidden alt="时钟与温度预览"><img id="multiFrame" hidden alt="AI 多任务实时预览"></div></div></div>
 <div class="deck"><button class="icon" id="prev" aria-label="上一页" data-i="left"></button><div><h1 id="title">加载中…</h1><div id="dots"></div></div><button class="icon" id="next" aria-label="下一页" data-i="right"></button></div>
 <div id="sync" role="status">正在连接</div>
 <p class="note" id="hint"></p>
 </section>
+<section class="settings pane" id="overview" hidden>
+<div class="heading"><h2><i data-i="tune"></i>当前布局</h2><span id="overviewState"></span></div>
+<div id="overviewRows"></div>
+<div id="movieInfo" hidden><label class="field">页面名称<input id="movieTitle" maxlength="32"></label>
+<button class="light" id="movieDuration" hidden></button></div>
+</section>
 <section class="settings pane" id="layoutPane" hidden>
-<div class="heading"><h2><i data-i="tune"></i>自由布局</h2><button class="light" id="layoutUndo">撤销</button></div>
+<div class="heading"><h2><i data-i="tune"></i>布局设置</h2><span id="editState">实时预览</span></div>
 <div class="group">
+<button class="light" id="priorLayout" hidden title="载入升级前保留的设计，可撤销">导入历史布局</button>
 <div id="stylePanel" hidden>
- <div class="heading"><h3>画面样式</h3><button class="light" id="saveStyle"><i data-i="save"></i>保存为模板</button></div>
- <div class="segments" id="layoutTemplates"><button data-preset="plain" title="只显示素材">纯画面</button><button data-preset="full" title="全屏素材、时间和日期">全屏悬浮</button><button data-preset="band" title="全屏素材上叠加时间和双温度">经典光带</button></div>
+ <div class="heading"><h3>布局模板</h3><button class="light" id="saveStyle"><i data-i="save"></i>保存为模板</button></div>
+ <div class="segments" id="layoutTemplates"><button data-preset="plain" title="只显示素材">纯画面</button><button data-preset="full" title="全屏素材、时间和日期">简约时钟</button><button data-preset="band" title="全屏素材上叠加时间和双温度">双温仪表</button></div>
  <div id="customStyles" hidden><select id="savedStyles" aria-label="我的模板"></select><button class="light" id="useStyle">套用</button><button class="icon" id="deleteStyle" aria-label="删除模板" title="删除所选模板" data-i="trash"></button></div>
  <button class="light" id="sceneLength" hidden>调整场景时长</button>
 </div>
@@ -47,6 +55,7 @@
 </div>
 <div id="layerInputs"></div>
 </div>
+<button id="layoutDefault" class="light"><i data-i="undo"></i>恢复默认布局</button>
 
 </section>
 <section class="settings pane" id="videoPane" hidden>

@@ -25,17 +25,17 @@ The ZIP includes the Python runtime, Pillow and prebuilt display and keyboard he
 | 运行 | 玻璃动画 15 FPS，指标约每秒更新一次，当前进程内保留 61 个性能采样点 |
 | 电源 | 监听系统显示器状态，兼容已有的休眠与离家关屏联动 |
 
-## 自由布局 · Free layout
+## 编辑布局 · Free layout
 
-在屏幕预览上方点击「自由布局」。更改会自动保存并发到当前页面。点「切回原版」即可使用原有编辑器，包括 AI 场景细节、视频名称和循环时长。再点「继续自由布局」会恢复此前的组合。
+在屏幕预览上方点「编辑布局」。调整会实时显示在水冷屏上。点「保存」将设计设为当前页面的布局，点「取消」放弃本轮编辑。「撤销」只退回上一步。「恢复默认布局」需要确认，恢复后仍可撤销或取消。切页时草稿保留，回到标有「草稿」的页面即可继续。刷新或关闭网页前请先保存。模板单独存储，取消布局编辑不会删除新建的模板。AI 场景细节和视频名称等独立设置仍在浏览时调整。
 
 - 点击预览或图层名称选中组件，拖动改变位置，滚轮调整宽度。可调不透明度、置顶、置底、隐藏。最近的修改可以撤销，刷新网页会清空撤销历史。
 - 从「添加组件」选择时间、日期、CPU、GPU、光带、性能、内存、日历或 AI 卡片。温度可以单独选择样式和配色。卡片可去除暗底，AI 多任务可隐藏内置时钟，另加独立时间。卡片内部的曲线、文字和任务行仍随卡片一起排版。
 - 从「添加组件」下方选取页面库中的图片、视频或已录制场景。每页可用一个媒体画框，同一素材可以在多页复用。选「调整取景」可拖动或缩放素材，选「移动画框」可调整外框。画框宽度和高度分别按屏幕的百分比调整。铺满会按比例裁切，完整显示会保留素材的四边。原版视频仍按原有方式取景。
-- 经典光带默认把时间、CPU 和 GPU 温度透明叠加在全屏素材上。选中图片或视频图层，点「居中窄条」即可恢复黑底、宽 100%、高 40% 的原布局，也可以在「画布底色」选择预设色或点击色值自定义。全屏不透明的素材会遮住画布底色。
+- 双温仪表默认把时间、CPU 和 GPU 温度透明叠加在全屏素材上。选中图片或视频图层，点「居中窄条」即可恢复黑底、宽 100%、高 40% 的原布局，也可以在「画布底色」选择预设色或点击色值自定义。全屏不透明的素材会遮住画布底色。
 - 新导入的图片会将完整源文件保存在本机配置目录，用于重新取景。旧版仅保存了裁切结果，需重新导入才能找回画外部分。移除图片会保留本机备份。视频引用和场景录制规则不变。
 
-Use **自由布局** above the preview to edit any desktop page. Select layers in the preview or list, drag to move and scroll to resize. Add one media source from the library and combine it with live cards or independent clock, date and temperature layers. Adjust frame width and height independently without stretching the source. Choose a canvas color for uncovered areas. Classic Band overlays transparent widgets on full-screen media. Use 居中窄条 to restore the centered strip. Each page auto-saves separately from the classic layout. New image imports keep a local original for reframing. To recover pixels outside a legacy crop, import the original again.
+Use **编辑布局** above the preview to edit any desktop page. Select layers in the preview or list, drag to move and scroll to resize. Add one media source from the library and combine it with live cards or independent clock, date and temperature layers. Adjust frame width and height independently without stretching the source. Choose a canvas color for uncovered areas. 双温仪表 overlays transparent widgets on full-screen media. Use 居中窄条 to restore the centered strip. Click 保存 to commit the page or 取消 to discard its draft. Switching pages keeps drafts open until you close the tab. Saved templates are independent. New image imports keep a local original for reframing. To recover pixels outside a legacy crop, import the original again.
 
 ## 素材库
 
@@ -45,9 +45,9 @@ Use **自由布局** above the preview to edit any desktop page. Select layers i
 
 ### 取景与样式
 
-素材库预览保留完整画面。新加的图片、视频和场景上屏默认居中铺满，只显示素材。选中素材图层，在「调整取景」中拖动、滚轮缩放，或点「完整显示」「铺满画框」重新居中。完整显示会按比例保留所有边缘，长宽比不同时上下或左右会留空。
+素材库预览保留完整画面。新加的图片、视频和场景上屏默认居中铺满，只显示素材。点「编辑布局」，选中素材图层，在「调整取景」中拖动、滚轮缩放，或点「完整显示」「铺满画框」重新居中。完整显示会按比例保留所有边缘，长宽比不同时上下或左右会留空。
 
-在「画面样式」里选择「纯画面」「全屏悬浮」或「经典光带」。调好组件和图层后点「保存为模板」，输入名称。切到另一个素材页，选中保存的模板并点「套用」。模板包含画框、画布底色、图层顺序、组件位置和外观，保存在本机的 media-templates.json。套用时保留目标素材、缩放和取景位置，可以撤销。删除模板不影响已套用的页面。现有页面保留原有布局，旧版页面可先点「自由布局」。
+在「布局模板」里选择「纯画面」「简约时钟」或「双温仪表」。调好组件和图层后点「保存为模板」，输入名称。切到另一个素材页，选中保存的模板并点「套用」。模板包含画框、画布底色、图层顺序、组件位置和外观，保存在本机的 media-templates.json。套用时保留目标素材、缩放和取景位置，可以撤销。删除模板不影响已套用的页面。现有页面保留原有布局，旧版页面可先点「编辑布局」。
 
 ### 本地视频与 Wallpaper Engine
 
@@ -117,7 +117,7 @@ The portable WinUSB path combines rendering with the control server and sends fr
 
 宽高来自设备标识中的像素字段，安装方向按已知型号匹配。未知前缀和不匹配的尺寸会停止输出。相同芯片也可能用于普通转接器，不能只用 USB 编号确定型号。协议参数参考 [Libre Panel 的 MS9132 设备说明和实测记录](https://github.com/syntensa/libre-panel/blob/v1.0.0/docs/HARDWARE.md#jonsbo-tx360) 及[协议实现](https://github.com/syntensa/libre-panel/blob/v1.0.0/rust/devices/src/ms9132.rs)。本程序直接调用 Windows WinUSB，无需 Libre Panel 进程。
 
-普通扩展屏可用主界面「扩展屏」，把弹窗移到目标显示器后点击「全屏显示」。画面跟随当前页。系统缩放和浏览器窗口大小决定输出尺寸，渲染长边上限 2048 像素，短边至少 120 像素，支持 6:1 以内。AI 多任务保持方形等比显示，仪表重新排列，视频铺满时按比例取景。自由布局按相对坐标重新锚定，编辑器仍使用 480 方形基准。按 Esc 停止该窗口输出。显示内容可能包含本地 AI 会话。在没有活动扩展屏窗口时不启动额外渲染。
+普通扩展屏可用主界面「扩展屏」，把弹窗移到目标显示器后点击「全屏显示」。画面跟随当前页。系统缩放和浏览器窗口大小决定输出尺寸，渲染长边上限 2048 像素，短边至少 120 像素，支持 6:1 以内。AI 多任务保持方形等比显示，仪表重新排列，视频铺满时按比例取景。编辑布局按相对坐标重新锚定，编辑器仍使用 480 方形基准。按 Esc 停止该窗口输出。显示内容可能包含本地 AI 会话。在没有活动扩展屏窗口时不启动额外渲染。
 
 For WinUSB, run the prepare command below without --sdk. For the vendor branch see [SDK requirements](adapters.md). No vendor DLL, driver, Core Temp installer or elevated executable is bundled.
 

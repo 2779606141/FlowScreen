@@ -10,7 +10,7 @@ Turn a small display into a live dashboard for CPU and GPU activity, temperature
 
 ![FlowScreen Studio with synthetic CPU and GPU data](docs/studio.png)
 
-**[Free layout](docs/desktop.md)** · Mix photos, videos, recorded scenes, the animated ribbon, charts, AI and live widgets on any desktop page. Drag and resize layers in the preview. Switch back to your original layout at any time.
+**[Free layout](docs/desktop.md)** · Mix photos, videos, recorded scenes, the animated ribbon, charts, AI and live widgets on any desktop page. Drag and resize layers in the preview. Preview changes live, then save the page or cancel the entire edit.
 
 **[Media library](docs/desktop.md)** · Browse images and videos in local folders and subfolders. With Wallpaper Engine installed, play Workshop MP4s in place or record a 5–120 second scene loop. Drag to pan, scroll to zoom and place live clock and temperature widgets.
 
