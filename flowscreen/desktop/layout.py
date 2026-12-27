@@ -203,7 +203,6 @@ def aspect(file):
         return 480 / 176
 
 
-@lru_cache(1)
 def picture(file):
     source = file.with_suffix(".source")
     if not source.is_file():
@@ -241,7 +240,7 @@ def cutout(pic, threshold=0):
     return result
 
 
-@lru_cache(64)
+@lru_cache(12)
 def widget(key, look, value, ink, shade, font, palette, width):
     if key == "date":
         pic = Image.new("RGBA", (360, 96))

@@ -96,7 +96,7 @@ def launch_arrows():
     )
 
 
-def start(*, ready=None, stopped=None):
+def start(*, ready=None, stopped=None, embedded=False):
     root.mkdir(exist_ok=True, parents=True)
     kernel.CreateMutexW.restype = wt.HANDLE
     mutex = kernel.CreateMutexW(None, False, r"Local\FlowScreen.Controller")
@@ -106,7 +106,7 @@ def start(*, ready=None, stopped=None):
         kernel.CloseHandle(mutex)
         return
     try:
-        work(ready=ready, stopped=stopped)
+        work(ready=ready, stopped=stopped, embedded=embedded)
     finally:
         ticket.unlink(missing_ok=True)
         kernel.CloseHandle(mutex)
@@ -231,7 +231,7 @@ class GameKeys:
         return False
 
 
-def work(*, ready=None, stopped=None):
+def work(*, ready=None, stopped=None, embedded=False):
     ctrl = panel.Controller(
         "perf"
         if "--performance" in sys.argv
@@ -244,7 +244,9 @@ def work(*, ready=None, stopped=None):
     # Fail before claiming navigation or hardware if another controller owns the port.
     server = panel.serve(ctrl)
     ctrl.save()
-    display = Display("--login" in sys.argv or "--device" in sys.argv)
+    display = (
+        None if embedded else Display("--login" in sys.argv or "--device" in sys.argv)
+    )
     navigation = Navigation()
     nextpoll = 0
     arrows = None
@@ -282,8 +284,11 @@ def work(*, ready=None, stopped=None):
             if t >= nextpoll:
                 nextpoll = t + 1
                 try:
-                    display.check(t)
-                    ctrl.error = display.error
+                    if display:
+                        display.check(t)
+                        ctrl.error = display.error
+                    else:
+                        ctrl.error = panel.sender_error
                 except OSError as e:
                     log("display retry " + str(e))
                 if (
@@ -304,7 +309,7 @@ def work(*, ready=None, stopped=None):
                 0x04FF,
             )
     finally:
-        if stopped is not None and display.launcher is not None:
+        if display and stopped is not None and display.launcher is not None:
             display.stop.write_bytes(b"1")
             try:
                 display.launcher.wait(timeout=5)

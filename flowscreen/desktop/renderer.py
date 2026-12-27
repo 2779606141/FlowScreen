@@ -62,11 +62,49 @@ def fit_screen(pic, key, size):
     return out
 
 
+class SharedMonitor:
+    """One Windows counter set and NVML context for USB, preview and HDMI readers."""
+
+    lock = threading.Lock()
+    readers = 0
+    monitor = None
+    last = None
+    values = None
+
+    def __init__(self):
+        cls = type(self)
+        with cls.lock:
+            if cls.monitor is None:
+                cls.monitor = Monitor()
+            cls.readers += 1
+        self.closed = False
+
+    def sample(self):
+        cls = type(self)
+        with cls.lock:
+            now = time.monotonic()
+            if cls.last is None or now - cls.last >= 0.35:
+                cls.values = cls.monitor.sample()
+                cls.last = now
+            self.vram_total = cls.monitor.vram_total
+            return cls.values.copy()
+
+    def close(self):
+        cls = type(self)
+        with cls.lock:
+            if not self.closed:
+                self.closed = True
+                cls.readers -= 1
+                if not cls.readers:
+                    cls.monitor.close()
+                    cls.monitor = cls.last = cls.values = None
+
+
 class Renderer:
     def __init__(self, source=None, *, demo=False):
         self.board = multitask.Dashboard()
         self.state = State()
-        self.source = source or Monitor()
+        self.source = source or SharedMonitor()
         self.sampler = Sampler([self.source], interval=0.85)
         self.demo = demo
         self.count = -1
@@ -75,8 +113,39 @@ class Renderer:
         self.movie_id = None
         self.cards = {}
         self.cache_key = None
+        self.image_key = self.crop = self.original = self.last_crop = None
+
+    def clear_photo(self):
+        self.image_key = self.crop = self.original = self.last_crop = None
+
+    def photo(self, key, spec):
+        view = layout.framing(spec)
+        now = time.monotonic()
+        if self.last_crop is not None and now - self.last_crop > 1.2:
+            self.original = None
+        if self.image_key != (key, view):
+            fast = (
+                self.image_key is not None
+                and key == self.image_key[0]
+                and now - self.last_crop <= 1.2
+            )
+            if not fast:
+                self.original = None
+            try:
+                pic = self.original or layout.picture(panel.media_path(key))
+                self.crop = layout.frame(pic, view)
+                self.image_key = (key, view)
+                self.last_crop = now
+                # Only rapid reframing needs the large decoded source between requests.
+                self.original = pic if fast else None
+            except (ValueError, OSError):
+                self.clear_photo()
+                return wallpaper.message("图片无法读取")
+        return self.crop
 
     def close(self):
+        self.clear_photo()
+        self.cards.clear()
         if self.movie:
             self.movie.close()
         self.source.close()
@@ -99,6 +168,11 @@ class Renderer:
         movie_id = (source, cfg.get("videos", {}).get(source, {}).get("clip"))
         media = None
         visible = not spec or spec["layers"].get("media", {}).get("on")
+        if not (spec and visible and source.startswith("u")):
+            self.clear_photo()
+        if not spec:
+            self.cards.clear()
+            self.cache_key = None
         if self.movie and (self.movie_id != movie_id or not visible):
             self.movie.close()
             self.movie = None
@@ -135,15 +209,7 @@ class Renderer:
                 self.cache_key = cache_key
                 self.cards.clear()
             if visible and source.startswith("u"):
-                if "media" not in self.cards:
-                    try:
-                        self.cards["media"] = layout.frame(
-                            layout.picture(panel.media_path(source)),
-                            layout.framing(spec),
-                        )
-                    except (ValueError, OSError):
-                        self.cards["media"] = wallpaper.message("图片无法读取")
-                media = self.cards["media"]
+                media = self.photo(source, spec)
 
             def card(name):
                 if name not in self.cards:
@@ -244,41 +310,93 @@ class Simulator:
             return self.pic if self.generation == gen else None
 
 
-def pipe():
-    """Flow480-compatible worker. stdout carries headers and BGRX pixels only."""
-    renderer = Renderer()
+HEADER = struct.Struct("<q32sii")
+
+
+def pipe(reader=None, writer=None, *, status=None):
+    """Sender asks for a frame, then receives its matching temperatures and pixels.
+
+    The portable WinUSB build runs this on a controller thread. The standalone
+    sender uses the same protocol with a dedicated child for older SDKs.
+    """
+    reader = reader or sys.stdin.buffer
+    writer = writer or sys.stdout.buffer
+    engine = None
     preview = multitask.Preview()
     try:
-        for line in sys.stdin.buffer:
-            fields = tuple(map(int, line.split()))
-            temps, target = fields[:2], fields[2:] or None
-            if target not in (None, (360, 960)):
-                raise ValueError("Unexpected MS9132 geometry")
-            cfg = panel.read(panel.CONF)
-            if not cfg:
-                raise OSError("No controller settings")
-            pic = renderer.compose(cfg, temps, target)
-            key = cfg["last"]
-            generation = cfg["generation"]
-            spec = layout.active(cfg, key)
-            if spec or key == "multi" or key in cfg.get("videos", {}):
-                preview.publish(pic, generation, renderer.count)
-            else:
+        while command := reader.read(1):
+            if command == b"D":
+                if engine:
+                    engine.close()
+                    engine = None
                 preview.close()
-            # The host reserves "glass" for its fixed ribbon, and v* for streamed frames.
-            if spec:
-                key = "vlayout" if layout.animated(spec) else "layout"
-            sys.stdout.buffer.write(
-                struct.pack("<q40s", generation, key.encode("ascii"))
-            )
-            sys.stdout.buffer.write(pic.tobytes("raw", "BGRX"))
-            if target:
-                adapted = renderer.adapted or fit_screen(pic, cfg["last"], target)
-                sys.stdout.buffer.write(adapted.tobytes("raw", "BGRX"))
-            sys.stdout.buffer.flush()
+                continue
+            if command in (b"B", b"X", b"F"):
+                if status:
+                    status(
+                        {
+                            b"B": "屏幕正由其他程序使用。",
+                            b"X": "屏幕识别未通过，请核对型号和驱动。",
+                            b"F": "屏幕重连失败，请在托盘断开并重新连接。",
+                        }[command]
+                    )
+                continue
+            if command not in (b"R", b"T", b"P"):
+                raise ValueError("Unknown frame command")
+            target = (360, 960) if command == b"T" else None
+            try:
+                if engine is None:
+                    engine = Renderer()
+                cfg = panel.read(panel.CONF)
+                if not cfg:
+                    raise OSError("Settings unavailable")
+                pic = engine.compose(cfg, (39, 41) if command == b"P" else None, target)
+                key = cfg["last"]
+                generation = cfg["generation"]
+                spec = layout.active(cfg, key)
+                if spec or key == "multi" or key in cfg.get("videos", {}):
+                    preview.publish(pic, generation, engine.count)
+                else:
+                    preview.close()
+                if spec:
+                    key = "vlayout" if layout.animated(spec) else "layout"
+                header = HEADER.pack(generation, key.encode("ascii"), *engine.temps)
+                pixels = pic.tobytes("raw", "BGRX")
+                extra = (
+                    (engine.adapted or fit_screen(pic, cfg["last"], target)).tobytes(
+                        "raw", "BGRX"
+                    )
+                    if target
+                    else None
+                )
+                if len(pixels) != 480 * 480 * 4 or (
+                    target and len(extra) != 360 * 960 * 4
+                ):
+                    raise ValueError("Unexpected frame dimensions")
+            except Exception as exc:
+                # A failed frame must not desynchronise the next one or stop hotkeys.
+                print("Frame failed:", type(exc).__name__, file=sys.stderr, flush=True)
+                if engine:
+                    engine.close()
+                    engine = None
+                preview.close()
+                writer.write(HEADER.pack(-1, b"error", -1, -1))
+                writer.flush()
+                continue
+            for block in (header, pixels, extra):
+                if block:
+                    data = memoryview(block)
+                    while data:
+                        n = writer.write(data)
+                        if not n:
+                            raise BrokenPipeError
+                        data = data[n:]
+            del pixels, extra, pic, block, data
+            writer.flush()
     finally:
         preview.close()
-        renderer.close()
+        if engine:
+            engine.close()
 
 
 if __name__ == "__main__":

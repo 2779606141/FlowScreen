@@ -25,6 +25,7 @@ from .screen import card
 
 simulator = None
 request_exit = None
+sender_error = ""
 
 
 def connected_panel():

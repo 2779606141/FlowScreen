@@ -9,6 +9,13 @@ from .config import DATA
 
 
 def main():
+    embedded = (
+        sys.argv[1:] == ["device"] and os.environ.get("FLOWSCREEN_EMBEDDED") == "1"
+    )
+    if embedded:
+        # Reserve stdout for binary frames, including during prepare() and logging.
+        wire = sys.stdout.buffer
+        sys.stdout = sys.stderr
     from . import panel
     from .__main__ import preview
 
@@ -19,7 +26,16 @@ def main():
 
     def watch():
         try:
-            os.read(0, 1)
+            if embedded:
+                from .renderer import pipe
+
+                pipe(
+                    sys.stdin.buffer,
+                    wire,
+                    status=lambda msg: setattr(panel, "sender_error", msg),
+                )
+            else:
+                os.read(0, 1)
         finally:
             closed.set()
 
@@ -63,7 +79,7 @@ def main():
         raise SystemExit(3)
     if not closed.is_set():
         sys.argv.append("--device")
-        controller.start(ready=ready, stopped=closed.is_set)
+        controller.start(ready=ready, stopped=closed.is_set, embedded=embedded)
 
 
 if __name__ == "__main__":

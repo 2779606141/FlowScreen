@@ -386,6 +386,77 @@ class Desktop(unittest.TestCase):
             wallpaper.crop(Image.new("RGB", (1280, 720)), options).size, (480, 192)
         )
 
+    def test_frame_pipe_and_idle_release(self):
+        from flowscreen.desktop import renderer
+        from flowscreen.sources import Demo
+
+        out = io.BytesIO()
+        status = []
+        with (
+            patch.object(renderer, "Monitor", side_effect=Demo) as monitor,
+            patch.object(renderer.multitask, "Preview"),
+        ):
+            renderer.pipe(io.BytesIO(b"RDTBP"), out, status=status.append)
+        self.assertEqual(monitor.call_count, 2)
+        self.assertEqual(len(status), 1)
+        out.seek(0)
+        for i in range(3):
+            gen, mode, cpu, gpu = renderer.HEADER.unpack(out.read(48))
+            self.assertEqual(gen, self.ctrl.generation)
+            self.assertEqual(mode.rstrip(b"\0"), b"glass")
+            length = 480 * 480 * 4 + (360 * 960 * 4 if i == 1 else 0)
+            self.assertEqual(len(out.read(length)), length)
+        self.assertEqual((cpu, gpu), (39, 41))
+        self.assertEqual(out.read(), b"")
+
+    def test_shared_monitor_lifetime(self):
+        from flowscreen.desktop import renderer
+
+        with patch.object(renderer, "Monitor") as monitor:
+            sensor = monitor.return_value
+            sensor.sample.return_value = {"cpu_temp": 45}
+            a, b = renderer.Renderer(), renderer.Renderer()
+            try:
+                a.compose(dict(last="glass"))
+                b.compose(dict(last="perf"))
+                self.assertEqual(a.temps, b.temps)
+                monitor.assert_called_once()
+                sensor.sample.assert_called_once()
+                a.close()
+                sensor.close.assert_not_called()
+            finally:
+                a.close()
+                b.close()
+            sensor.close.assert_called_once()
+
+    def test_photo_reuse_and_release(self):
+        from flowscreen.desktop import layout, renderer
+        from flowscreen.sources import Demo
+
+        r = renderer.Renderer(Demo())
+        self.addCleanup(r.close)
+        key = "u" + "0" * 32
+        spec = layout.preset(key, self.ctrl.styles["glass"], "full")
+        cfg = dict(last=key, layouts={key: spec})
+        with patch.object(
+            layout, "picture", return_value=Image.new("RGB", (960, 540))
+        ) as load:
+            r.compose(cfg)
+            r.compose(cfg)
+            self.assertEqual(load.call_count, 1)
+            self.assertIsNone(r.original)
+            for pan in (40, 30, 20):
+                spec["panX"] = pan
+                r.compose(cfg)
+            self.assertEqual(load.call_count, 2)
+            self.assertIsNotNone(r.original)
+            r.last_crop -= 2
+            r.compose(cfg)
+            self.assertIsNone(r.original)
+            self.assertEqual(load.call_count, 2)
+            r.compose(dict(last="glass"))
+            self.assertIsNone(r.crop)
+
     def test_frame_history(self):
         from flowscreen.desktop.renderer import Renderer
         from flowscreen.sources import Demo

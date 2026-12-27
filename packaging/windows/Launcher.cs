@@ -19,6 +19,7 @@ sealed class Launcher : IDisposable {
     readonly ToolStripMenuItem device, ai;
     Process child;
     volatile bool exitRequested;
+    bool embedded;
     string url;
     string Saved { get { return Path.Combine(home, "device.path"); } }
     bool Linked { get { return child == null ? File.Exists(Saved) : connected; } }
@@ -55,18 +56,25 @@ sealed class Launcher : IDisposable {
     void Start(string sdk) {
         var info = Command(".bundle " + (sdk == null ? "preview" : "device"));
         if (sdk != null) info.EnvironmentVariables["FLOWSCREEN_SDK"] = sdk;
+        embedded = sdk == "auto" && HasWinUsb();
+        info.EnvironmentVariables["FLOWSCREEN_EMBEDDED"] = embedded ? "1" : "0";
         info.RedirectStandardInput = info.RedirectStandardOutput = info.RedirectStandardError = true;
         var errors = new StringBuilder();
         int port = 0;
         using (var done = new ManualResetEvent(false)) {
             child = new Process { StartInfo = info };
-            child.ErrorDataReceived += (s,e) => { if (e.Data != null) lock(errors) errors.AppendLine(e.Data); };
-            child.OutputDataReceived += (s,e) => {
+            DataReceivedEventHandler log = (s,e) => {
+                if (e.Data != null) lock(errors) if(errors.Length < 8192) errors.AppendLine(e.Data);
+            };
+            DataReceivedEventHandler messages = (s,e) => {
                 if (e.Data == "EXIT" && s == child) exitRequested = true;
                 if (e.Data == null || (e.Data.StartsWith("READY ") && Int32.TryParse(e.Data.Substring(6), out port))) {
                     try { done.Set(); } catch (ObjectDisposedException) {}
                 }
             };
+            child.ErrorDataReceived += log;
+            if (embedded) child.ErrorDataReceived += messages;
+            else child.OutputDataReceived += messages;
             try { child.Start(); }
             catch {
                 child.Dispose();
@@ -74,7 +82,7 @@ sealed class Launcher : IDisposable {
                 throw new Exception("启动失败。请先完整解压 ZIP，并保留 FlowScreen.exe 旁的 runtime 文件夹。");
             }
             child.BeginErrorReadLine();
-            child.BeginOutputReadLine();
+            if (!embedded) child.BeginOutputReadLine();
             if (!done.WaitOne(30000) || port < 1 || port > 65535 || child.HasExited) {
                 Stop();
                 lock(errors) File.WriteAllText(Path.Combine(home, "startup.log"), errors.ToString());
@@ -82,6 +90,7 @@ sealed class Launcher : IDisposable {
                     "无法启动实屏模式。请检查原厂 DLL 版本，退出其他控制程序并确认 17863 端口空闲。");
             }
         }
+        if (embedded) Flow480.StartEmbedded(home,child);
         connected = sdk != null;
         url = "http://127.0.0.1:" + port + "/";
         tray.Text = sdk == null ? "FlowScreen · 本机预览" : "FlowScreen · 实屏模式";
@@ -91,6 +100,7 @@ sealed class Launcher : IDisposable {
 
     void Stop() {
         if (child == null) return;
+        if (embedded) Flow480.StopEmbedded();
         if (!child.HasExited) {
             child.StandardInput.Close();
             if (!child.WaitForExit(10000)) throw new Exception("程序仍在关闭，请稍后重试。");

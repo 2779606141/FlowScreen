@@ -12,7 +12,9 @@ internal sealed class PanelPower : NativeWindow {
     static extern bool UnregisterPowerSettingNotification(IntPtr registration);
     static readonly Guid Display=new Guid("6fe69556-704a-47a0-8f24-c28d936fda47");
     static volatile bool off;
+    static int listening;
     public static void Start(){
+        if(Interlocked.Exchange(ref listening,1)!=0)return;
         Thread listener=new Thread(new ThreadStart(delegate(){
             try{
                 var window=new PanelPower();

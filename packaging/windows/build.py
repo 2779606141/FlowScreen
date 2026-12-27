@@ -139,12 +139,18 @@ def assemble(folder, cache):
             "/optimize+",
             "/platform:x64",
             "/target:winexe",
+            "/main:Launcher",
+            "/unsafe",
             "/codepage:65001",
             "/r:System.Drawing.dll",
             "/r:System.Windows.Forms.dll",
             "/win32icon:" + str(folder / "FlowScreen.ico"),
             "/out:" + str(exe),
             str(HERE / "Launcher.cs"),
+            *(
+                str(ROOT / "flowscreen" / "desktop" / "native" / src)
+                for src in ("Flow480.cs", "PanelUsb.cs", "Power.cs")
+            ),
         ],
         check=True,
     )

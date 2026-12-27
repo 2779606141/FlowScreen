@@ -46,7 +46,7 @@ def box(*coords):
     return tuple(round(c * N) for c in coords)
 
 
-@lru_cache(6)
+@lru_cache(3)
 def clock(name, size, ink, stamp):
     im = Image.new("RGB", (480 * N, 144 * N))
     q = ImageDraw.Draw(im)
@@ -65,7 +65,7 @@ def clock(name, size, ink, stamp):
 LABEL = ImageFont.truetype("bahnschrift.ttf", 16 * N)
 
 
-@lru_cache(72)
+@lru_cache(12)
 def gauge(idx, t, name, dial, palette, scale, digits):
     im = Image.new("RGB", (240 * N, 144 * N))
     q = ImageDraw.Draw(im)

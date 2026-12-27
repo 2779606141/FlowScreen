@@ -85,6 +85,12 @@ Run only the command you intend. Restart the relevant app to apply. Unlike the p
 
 启用后只读访问本机 Codex 数据库和会话事件。首次启用前的历史回答不会批量出现。未读判断依赖本机版本的发布和已读回执，按会话展示最新一轮，读取失败或格式变化可能导致漏报。Token 取当前轮次使用量增量，周额度取最近一次有效记录。摘要由原文摘取，程序不会调用模型。可在本机 desktop.local.json 中设置 anchor 为希望固定账号的一条本地会话 ID，以及 alias 为该会话的显示名称。不要把这些值发到 GitHub。
 
+## 常驻内存与采集
+
+便携版在 WinUSB 直连时由托盘程序负责送帧，控制台后台负责渲染。温度和画面随同一帧返回，扩展屏与主屏共用硬件采集。原厂 SDK 仍在单独的进程中运行，游戏热键助手独立运行。静态图片平时只缓存取景结果，连续调整时短暂复用大图，切换页面即释放。源文件保留在磁盘，后续仍可重新取景。
+
+The portable WinUSB path combines rendering with the control server and sends frames from the tray process. The vendor SDK stays isolated. Keep the controller and native sender from the same build together. For source installs, run prepare again before starting the updated sender.
+
 ## Physical display · 实屏接管
 
 桌面版一次控制一块 MS9132 屏幕。仅当同一 USB 父设备的控制接口 0 和视频接口 3 均为 WinUSB，且读到支持的型号和分辨率，才启用直连。保留原厂驱动时使用旧版 SDK 路径。程序不会改驱动。设备忙或匹配失败时先退出其他控制器，再在托盘断开并重新连接。不要同时运行 Libre Panel 和 FlowScreen。

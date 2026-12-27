@@ -28,7 +28,7 @@ class Flow480 {
  static byte[] adapted;
  static Mode mode;
  static object gate=new object();
- static void Log(string s){lock(gate) File.AppendAllText("native.log",DateTime.Now.ToString("HH:mm:ss.fff")+" "+s+Environment.NewLine);}
+ static void Log(string s){lock(gate) File.AppendAllText(Local("native.log"),DateTime.Now.ToString("HH:mm:ss.fff")+" "+s+Environment.NewLine);}
  static void Attach(uint id,IntPtr list,int n){
   try{
    Log("attach "+id+" modes "+n);
@@ -82,7 +82,7 @@ class Flow480 {
        adapted=new byte[4*usb.panel.width*usb.panel.height];
       link=usb;
       usb.Start();
-      return Play(argv);
+      return Play();
      }
     }
     Log("HidUsb + libusb0: original SDK");
@@ -103,7 +103,7 @@ class Flow480 {
      if(!found.WaitOne(5500)){Log("no display");return 4;}
      Thread.Sleep(200);
      if(detached||Busy())return 0;
-     return Play(argv);
+     return Play();
     }finally{
      Log("stopping");
      Log("stop "+Wrraper_MSDisplayStop());
@@ -117,6 +117,70 @@ class Flow480 {
  const int Band=480*192*4;
  static byte[] frame=new byte[480*480*4],ribbon=new byte[Band],header=new byte[48];
  static string page="glass";
+ static string folder=".";
+ static string Local(string name){return Path.Combine(folder,name);}
+ static Stream requests,responses;
+ static volatile bool closing;
+ static Thread sender;
+ static bool previewMode;
+ static readonly ManualResetEvent cancel=new ManualResetEvent(false);
+
+ // WinUSB uses a launcher thread and the controller's redirected streams.
+ // Driver DLLs remain in a separate executable and never load into the tray.
+ internal static void StartEmbedded(string home,Process controller){
+  if(sender!=null)throw new InvalidOperationException("Sender already running");
+  folder=Path.Combine(home,"tx480");
+  requests=controller.StandardInput.BaseStream;
+  responses=controller.StandardOutput.BaseStream;
+  closing=false;cancel.Reset();
+  File.Delete(Local("stop.flag"));
+  sender=new Thread(new ThreadStart(delegate{
+   try{
+    int retry=0;
+    while(!closing && !controller.HasExited){
+     if(File.Exists(Local("stop.flag")))break;
+     long started=timer.ElapsedMilliseconds;
+     int rc=EmbeddedAttempt();
+     if(closing||controller.HasExited||rc==0)break;
+     if(rc==2||rc==9){SendCommand(rc==2?'B':'X');break;}
+     if(timer.ElapsedMilliseconds-started>15000)retry=0;
+     if(retry>=6){SendCommand('F');break;}
+     if(cancel.WaitOne(Math.Min(60000,2000<<retry++)))break;
+    }
+   }catch(Exception e){
+    if(!closing)try{Log("sender stopped: "+e.Message);SendCommand('F');}catch{}
+   }
+  }));
+  sender.IsBackground=true;
+  sender.Start();
+ }
+ internal static void StopEmbedded(){
+  if(sender==null)return;
+  closing=true;cancel.Set();
+  if(!sender.Join(8000))throw new TimeoutException("USB sender still stopping");
+  sender=null;requests=null;responses=null;
+ }
+ static int EmbeddedAttempt(){
+  bool first;
+  using(var guard=new Mutex(true,@"Local\FlowScreen.TX480",out first)){
+   if(!first||Busy())return 2;
+   try{
+    using(var usb=new PanelUsb()){
+     if(!usb.Native)return 9;
+     usb.Probe();
+     Log("WinUSB integrated "+usb.panel);
+     adapted=usb.panel.width==480&&usb.panel.height==480?null:new byte[4*usb.panel.width*usb.panel.height];
+     page="glass";link=usb;
+     if(closing)return 0;
+     usb.Start();
+     return Play();
+    }
+   }catch(InvalidDataException e){Log(e.Message);return 9;}
+    catch(Exception e){Log("USB retry: "+e.Message);return 5;}
+    finally{link=null;adapted=null;}
+  }
+ }
+ static void SendCommand(char cmd){requests.WriteByte((byte)cmd);requests.Flush();}
  static byte[] Timing(){
   var b=File.ReadAllBytes("timing.bin");
   if(b.Length!=904||BitConverter.ToInt32(b,0)!=2||BitConverter.ToInt32(b,132)!=8||BitConverter.ToInt32(b,136)!=143||BitConverter.ToInt32(b,152)!=480||BitConverter.ToInt32(b,156)!=480)throw new InvalidDataException("timing");
@@ -124,36 +188,8 @@ class Flow480 {
  }
  static int cpu=-1,gpu=-1;
  static Process worker;
- static IntPtr nv;
  static long generation;
  static Stopwatch timer=Stopwatch.StartNew();
- [DllImport("nvml.dll",CallingConvention=CallingConvention.Cdecl)] static extern int nvmlInit_v2();
- [DllImport("nvml.dll",CallingConvention=CallingConvention.Cdecl)] static extern int nvmlDeviceGetHandleByIndex_v2(uint index,out IntPtr dev);
- [DllImport("nvml.dll",CallingConvention=CallingConvention.Cdecl)] static extern int nvmlDeviceGetTemperature(IntPtr dev,int sensor,out uint temp);
- [DllImport("nvml.dll",CallingConvention=CallingConvention.Cdecl)] static extern int nvmlShutdown();
- static int Cpu(){
-  try{
-   using(var map=System.IO.MemoryMappedFiles.MemoryMappedFile.OpenExisting("CoreTempMappingObjectEx",System.IO.MemoryMappedFiles.MemoryMappedFileRights.Read))
-   using(var v=map.CreateViewAccessor(0,2686,System.IO.MemoryMappedFiles.MemoryMappedFileAccess.Read)){
-    int n=v.ReadInt32(1536),count=v.ReadInt32(1540);
-    if(n<1||n>256||count!=1)return -1;
-    bool fahr=v.ReadByte(2684)!=0,delta=v.ReadByte(2685)!=0;
-    float highest=-1;
-    for(int i=0;i<n;i++){
-     float t=v.ReadSingle(1544+4*i);
-     if(fahr)t=(t-32)*5/9;
-     if(delta)t=v.ReadUInt32(1024)-t;
-     if(t>=5&&t<=120)highest=Math.Max(highest,t);
-    }
-    return (int)Math.Round(highest);
-   }
-  }catch{return -1;}
- }
- static int Gpu(){
-  uint t;
-  try{if(nv!=IntPtr.Zero&&nvmlDeviceGetTemperature(nv,0,out t)==0&&t>0&&t<125)return (int)t;}catch{}
-  return -1;
- }
  static unsafe void Pack(IntPtr dest){
   // Each source pixel (x,y) maps to (479-y,x); no scaling or second strip.
   uint* q=(uint*)dest;
@@ -167,9 +203,29 @@ class Flow480 {
   while(pos<buf.Length){int got=s.Read(buf,pos,buf.Length-pos);if(got<1)throw new EndOfStreamException();pos+=got;}
  }
  static void StopRenderer(){
+  if(requests!=null){
+   try{SendCommand('D');}catch(IOException){}
+   return;
+  }
   try{if(worker!=null){worker.StandardInput.Close();worker.Dispose();}}catch{}worker=null;
  }
+ static bool Receive(Stream input){
+  ReadFull(input,header);
+  generation=BitConverter.ToInt64(header,0);
+  if(generation<0){Log("renderer deferred frame");return false;}
+  page=System.Text.Encoding.ASCII.GetString(header,8,32).TrimEnd('\0');
+  cpu=BitConverter.ToInt32(header,40);
+  gpu=BitConverter.ToInt32(header,44);
+  ReadFull(input,frame);
+  if(adapted!=null)ReadFull(input,adapted);
+  return true;
+ }
  static bool Render(){
+  char command=previewMode?'P':(adapted==null?'R':'T');
+  if(requests!=null){
+   SendCommand(command);
+   return Receive(responses);
+  }
   try{
    if(worker==null||worker.HasExited){
     StopRenderer();
@@ -182,18 +238,14 @@ class Flow480 {
    using(var timeout=new Timer(delegate(object unused){
     try{if(!current.HasExited)current.Kill();}catch{}
    },null,6500,Timeout.Infinite)){
-    current.StandardInput.WriteLine(cpu+" "+gpu+(adapted==null?"":" "+link.panel.width+" "+link.panel.height));current.StandardInput.Flush();
-    ReadFull(current.StandardOutput.BaseStream,header);
-    ReadFull(current.StandardOutput.BaseStream,frame);
-    if(adapted!=null)ReadFull(current.StandardOutput.BaseStream,adapted);
+    var writer=current.StandardInput.BaseStream;
+    writer.WriteByte((byte)command);writer.Flush();
+    return Receive(current.StandardOutput.BaseStream);
    }
-   generation=BitConverter.ToInt64(header,0);
-   page=System.Text.Encoding.ASCII.GetString(header,8,40).TrimEnd('\0');
-   return true;
   }catch(Exception ex){Log("renderer retry "+ex.Message);StopRenderer();return false;}
  }
  static void Preview(){
-  Timing();cpu=39;gpu=41;
+  Timing();previewMode=true;
   try{if(!Render())throw new InvalidDataException("preview");}finally{StopRenderer();}
   if(page=="glass"){
    using(var fs=File.OpenRead("ribbon480.bin"))ReadFull(fs,ribbon);
@@ -213,9 +265,9 @@ class Flow480 {
   }finally{Marshal.FreeHGlobal(buf);}
  }
  const string Settings=@"..\studio\settings.json";
- static long ConfigStamp(){try{return File.GetLastWriteTimeUtc(Settings).Ticks;}catch{return 0;}}
+ static long ConfigStamp(){try{return File.GetLastWriteTimeUtc(Local(Settings)).Ticks;}catch{return 0;}}
  static bool DisplayOff(){return PanelPower.Dark();}
- static int Play(string[] argv){
+ static int Play(){
   PanelPower.Start();
   if(link==null){
   int setup=Wrraper_MSDisplaySetVideoParam(device,ref mode);
@@ -224,11 +276,8 @@ class Flow480 {
   Thread.Sleep(180);
   }
 
-  bool nvok=false;
   IntPtr[] buffers=new IntPtr[3];
   try{
-   string dll=Path.Combine(Environment.SystemDirectory,"nvml.dll");
-   if(LoadLibraryEx(dll,IntPtr.Zero,0x900)!=IntPtr.Zero&&nvmlInit_v2()==0){nvok=true;nvmlDeviceGetHandleByIndex_v2(0,out nv);}
    if(link==null)for(int i=0;i<3;i++)buffers[i]=Marshal.AllocHGlobal(frame.Length);
    var pic=new Frame{w=480,h=480};
    long next=0,poll=0,report=0,start=0,check=0,busyAt=0,stamp=-1;
@@ -236,11 +285,11 @@ class Flow480 {
    int failures=0,sent=0,slot=0;
    using(var map=System.IO.MemoryMappedFiles.MemoryMappedFile.CreateOrOpen(@"Local\Flow480Studio_v2",64+Band))
    using(var ack=map.CreateViewAccessor())
-   using(var animation=new FileStream("ribbon480.bin",FileMode.Open,FileAccess.Read,FileShare.Read,4096,FileOptions.SequentialScan)){
-    while(!detached){
+   using(var animation=new FileStream(Local("ribbon480.bin"),FileMode.Open,FileAccess.Read,FileShare.Read,4096,FileOptions.SequentialScan)){
+    while(!detached && !closing){
      long now=timer.ElapsedMilliseconds;
      if(now>=check){
-      if(File.Exists("stop.flag")||(now>=busyAt&&Busy())){Log("release requested");break;}
+      if(File.Exists(Local("stop.flag"))||(now>=busyAt&&Busy())){Log("release requested");break;}
       if(now>=busyAt)busyAt=now+400;
       if(DisplayOff()){
        if(!asleep){
@@ -260,8 +309,7 @@ class Flow480 {
      }
      if(now<next){Thread.Sleep((int)Math.Min(check-now,next-now));continue;}
      if(now>=poll){
-      int c=Cpu(),g=Gpu();if((cpu<0)!=(c<0))Log("CPU sensor "+c);
-      cpu=c;gpu=g;poll=now+990;fresh=true;
+      poll=now+990;fresh=true;
      }
      if(fresh || (adapted!=null && page=="glass") || page.StartsWith("v",StringComparison.Ordinal)){
       long requested=ConfigStamp();
@@ -308,7 +356,7 @@ class Flow480 {
    }
   }finally{
    StopRenderer();
-   if(nvok)nvmlShutdown();
+
    Thread.Sleep(180);foreach(var b in buffers)if(b!=IntPtr.Zero)Marshal.FreeHGlobal(b);
   }
   return 0;
