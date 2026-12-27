@@ -1,6 +1,15 @@
 <!doctype html>
 <html lang="zh-CN" data-build="__FLOW_BUILD__"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>FlowScreen · 水冷屏控制台</title><link rel="icon" href="/logo.svg"><link rel="stylesheet" href="/style.css?v=__FLOW_BUILD__"><link rel="stylesheet" href="/wall.css?v=__FLOW_BUILD__"><script defer src="/wall.js?v=__FLOW_BUILD__"></script><link rel="stylesheet" href="/layout.css?v=__FLOW_BUILD__"><script defer src="/sensors.js?v=__FLOW_BUILD__"></script><script defer src="/layout.js?v=__FLOW_BUILD__"></script><script defer src="/app.js?v=__FLOW_BUILD__"></script></head>
+<title>FlowScreen · 水冷屏控制台</title><link rel="icon" href="/logo.svg"><link rel="stylesheet" href="/style.css?v=__FLOW_BUILD__"><link rel="stylesheet" href="/wall.css?v=__FLOW_BUILD__"><script defer src="/wall.js?v=__FLOW_BUILD__"></script><link rel="stylesheet" href="/layout.css?v=__FLOW_BUILD__"><script defer src="/sensors.js?v=__FLOW_BUILD__"></script>
+<script defer src="/api.js?v=__FLOW_BUILD__"></script>
+<script defer src="/pages.js?v=__FLOW_BUILD__"></script>
+<script defer src="/scenes.js?v=__FLOW_BUILD__"></script>
+<script defer src="/import.js?v=__FLOW_BUILD__"></script>
+<script defer src="/gestures.js?v=__FLOW_BUILD__"></script>
+<script defer src="/layer-fields.js?v=__FLOW_BUILD__"></script>
+<script defer src="/editor.js?v=__FLOW_BUILD__"></script>
+<script defer src="/templates.js?v=__FLOW_BUILD__"></script>
+<script defer src="/layout.js?v=__FLOW_BUILD__"></script><script defer src="/app.js?v=__FLOW_BUILD__"></script></head>
 <body>
 <header><div class="wrap top"><img src="/logo.svg" alt="" width="36"><strong>FlowScreen</strong><span class="sub">水冷屏控制台</span><div id="status" class="spacer">连接中…</div><button class="light" id="popDisplay" title="将当前页面适配到另一台显示器">扩展屏</button><button class="icon" id="help" title="使用说明" aria-label="使用说明" data-i="help"></button>
 <button id="exit" hidden title="退出 FlowScreen" aria-label="退出程序"><i data-i="power"></i><span>退出程序</span></button></div></header>

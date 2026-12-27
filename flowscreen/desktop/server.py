@@ -17,13 +17,33 @@ WEB_FILES = (
     "index.html",
     "style.css",
     "app.js",
+    "api.js",
+    "pages.js",
     "wall.js",
     "wall.css",
+    "scenes.js",
+    "import.js",
+    "gestures.js",
+    "layer-fields.js",
+    "editor.js",
+    "templates.js",
     "layout.js",
     "sensors.js",
     "layout.css",
     "display.js",
     "display.html",
+)
+
+
+# Use the same explicit list for cache invalidation and serving.
+WEB_ROUTES = {"/" + name: name for name in WEB_FILES if not name.endswith(".html")}
+WEB_ROUTES.update(
+    {
+        "/": "index.html",
+        "/display": "display.html",
+        "/glass.mp4": "glass.mp4",
+        "/logo.svg": "logo.svg",
+    }
 )
 
 
@@ -362,20 +382,7 @@ def serve(ctrl, port):
                         return self.send(b"", "image/png", 204)
                     live = ctrl.live if opts.get("live") == "1" else (None, None)
                     return self.send(png(self.strip(k, live)), "image/png")
-                path = {
-                    "/": "index.html",
-                    "/display": "display.html",
-                    "/display.js": "display.js",
-                    "/app.js": "app.js",
-                    "/wall.js": "wall.js",
-                    "/sensors.js": "sensors.js",
-                    "/layout.js": "layout.js",
-                    "/layout.css": "layout.css",
-                    "/wall.css": "wall.css",
-                    "/style.css": "style.css",
-                    "/glass.mp4": "glass.mp4",
-                    "/logo.svg": "logo.svg",
-                }.get(p)
+                path = WEB_ROUTES.get(p)
                 if path:
                     typ = {
                         "html": "text/html; charset=utf-8",
