@@ -15,7 +15,18 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from PIL import Image, ImageDraw, ImageFont
 
-from . import layout, liveface, materials, scenes, videocache, wallpaper
+from .. import sensors
+from . import (
+    layout,
+    liveface,
+    lyrics,
+    materials,
+    music,
+    music_art,
+    scenes,
+    videocache,
+    wallpaper,
+)
 from .appearance import RES, WEB, atomic, png, read, store
 from .config import CODEX
 from .conversion import Conversion, discard
@@ -97,6 +108,7 @@ def receipt(with_strip=False):
 
 BUILTINS = {
     "glass": "玻璃光带",
+    "music": "音乐律动",
     "ai": "AI 监控",
     "multi": "AI 多任务",
     "perf": "性能曲线",
@@ -111,6 +123,7 @@ WEB_FILES = (
     "wall.js",
     "wall.css",
     "layout.js",
+    "sensors.js",
     "layout.css",
     "display.js",
     "display.html",
@@ -337,6 +350,19 @@ class Controller:
                     )
                 except (TypeError, ValueError):
                     pass
+        self.layouts.setdefault(
+            "music", layout.preset("music", liveface.preset("music"))
+        )
+        self.lyric_online = self.cfg.get("lyricOnline") is True
+        self.lyric_revision = 0
+        self.lyric_netease = self.cfg.get("lyricNetease") is True
+        self.lyric_priority = self.cfg.get("lyricPriority", "auto")
+        if self.lyric_priority not in lyrics.PRIORITIES:
+            self.lyric_priority = "auto"
+        self.music_auto = self.cfg.get("musicAuto") is True
+        self.music_switch = music.Switch()
+        if self.cfg.get("musicReturn") in self.names:
+            self.cfg["last"] = self.cfg["musicReturn"]
         self.order = list(
             dict.fromkeys(
                 k
@@ -363,6 +389,12 @@ class Controller:
             first=self.first,
             order=self.order,
             last=self.mode,
+            musicAuto=self.music_auto,
+            musicReturn=self.music_switch.back,
+            lyricOnline=self.lyric_online,
+            lyricNetease=self.lyric_netease,
+            lyricPriority=self.lyric_priority,
+            lyricRevision=self.lyric_revision,
             custom=self.custom,
             videos=self.videos,
             styles=self.styles,
@@ -386,10 +418,16 @@ class Controller:
                 time.sleep(0.015)
         self.generation = generation
 
-    def change(self, new):
+    def change(self, new, *, automatic=False):
         if new not in self.names:
             raise ValueError("找不到该页面")
         old = self.mode
+        if (
+            self.music_auto
+            and not automatic
+            and (self.music_switch.back or music.reader.track.playing)
+        ):
+            self.music_switch.manual()
         self.mode = new
         try:
             self.save()
@@ -397,6 +435,32 @@ class Controller:
             self.mode = old
             raise
         self.revision += 1
+
+    def watch_music(self, closed):
+        watcher=music.Playback()
+        while not closed.wait(0.45):
+            with self.lock:
+                if not self.music_auto:
+                    watcher.close()
+                    continue
+                try:
+                    playing=watcher.playing()
+                except (OSError,ValueError):
+                    watcher.close()
+                    continue
+                if playing is None:
+                    continue
+                dest = self.music_switch.step(
+                    self.mode, playing, time.monotonic()
+                )
+                if dest:
+                    try:
+                        self.change(
+                            dest if dest in self.names else self.order[0],
+                            automatic=True,
+                        )
+                    except OSError:
+                        self.error = "音乐切页失败，请检查本机设置目录"
 
     def step(self, d):
         with self.lock:
@@ -409,6 +473,17 @@ class Controller:
     def state(self):
         with self.lock:
             ack, temps, stamp, _ = receipt()
+            spec = layout.active({"layouts": self.layouts}, self.mode)
+            if (
+                spec
+                and any(spec["layers"][k]["on"] for k in music_art.LAYERS)
+                and not simulator
+                and os.environ.get("FLOWSCREEN_EMBEDDED") != "1"
+                and ack is not None
+            ):
+                # A vendor-SDK renderer runs in another process. The local editor
+                # still needs a song identity for safe LRC imports.
+                music.reader.get()
             count = (
                 (simulator.count if simulator else Preview.count(ack))
                 if self.mode == "multi" and ack is not None
@@ -419,6 +494,21 @@ class Controller:
                 sceneDefault=scenes.defaults(self.styles["multi"]),
                 taskCount=count,
                 uiRev=web_version(),
+                musicAuto=self.music_auto,
+                musicActive=self.music_switch.back is not None,
+                lyricOnline=self.lyric_online,
+                lyricNetease=self.lyric_netease,
+                lyricPriority=self.lyric_priority,
+                lyricOrder=lyrics.provider_order(
+                    music.reader.track, self.lyric_netease, self.lyric_priority
+                ),
+                musicPlayer=music.reader.track.player,
+                musicPlaying=music.reader.track.playing,
+                lyricStatus=lyrics.library.result[1]
+                if music.reader.track.title
+                else "等待播放",
+                lyricKey=lyrics.song_key(music.reader.track),
+                audioUnavailable=music.reader.track.unavailable,
                 pages=dict(self.names),
                 layouts=self.layouts.copy(),
                 layoutEditors={k: v[0] for k, v in self.layout_edits.items()},
@@ -428,6 +518,9 @@ class Controller:
                     if prior and not prior["enabled"]
                 ],
                 mediaTemplates={key: v["name"] for key, v in self.templates.items()},
+                layoutDefaults=layout.editor_defaults(
+                    self.mode, self.styles[self.mode], spec
+                ),
                 aspect={k: layout.aspect(media_path(k)) for k in self.custom},
                 videoAspects={
                     k: wallpaper.video_aspects[k]
@@ -648,6 +741,55 @@ class Controller:
             result = ""
             if action == "show":
                 self.change(data["id"])
+            elif action in ("lyricOnline", "lyricNetease", "lyricPriority"):
+                if action == "lyricPriority":
+                    field, value = "lyric_priority", data.get("priority")
+                    if value not in lyrics.PRIORITIES or (
+                        value == "netease" and not self.lyric_netease
+                    ):
+                        raise ValueError("请先允许使用网易云音乐")
+                else:
+                    field = (
+                        "lyric_online" if action == "lyricOnline" else "lyric_netease"
+                    )
+                    value = data.get("enabled")
+                    if type(value) is not bool:
+                        raise ValueError("联网选项无效")
+                old, previous_priority = getattr(self, field), self.lyric_priority
+                setattr(self, field, value)
+                if not self.lyric_netease and self.lyric_priority == "netease":
+                    self.lyric_priority = "auto"
+                try:
+                    self.save()
+                except OSError:
+                    self.lyric_priority = previous_priority
+                    setattr(self, field, old)
+                    raise
+            elif action in ("lyricFile", "lyricRetry"):
+                if action == "lyricFile":
+                    payload = data.get("content")
+                    if not isinstance(payload, str) or len(payload) > 710000:
+                        raise ValueError("LRC 不能超过 512 KB")
+                    lyrics.upload(
+                        music.reader.track,
+                        data.get("key"),
+                        base64.b64decode(payload, validate=True),
+                    )
+                lyrics.library.invalidate()
+                self.lyric_revision += 1
+                self.save()
+            elif action == "musicAuto":
+                if type(data.get("enabled")) is not bool:
+                    raise ValueError("自动切换选项无效")
+                back = self.music_switch.back
+                self.music_auto = data["enabled"]
+                self.music_switch = music.Switch()
+                if not self.music_auto and self.mode == "music" and back:
+                    self.change(
+                        back if back in self.names else self.order[0], automatic=True
+                    )
+                else:
+                    self.save()
             elif action == "playlist":
                 items = data["order"]
                 first = data["first"]
@@ -755,6 +897,8 @@ class Controller:
                         spec.pop("background", None)
                     for field in ("height", "order", "layers"):
                         spec[field] = entry["style"][field]
+                elif data.get("preset") == "music" and k == "music":
+                    spec = layout.preset(k, self.styles[k])
                 elif "preset" in data:
                     kind = data["preset"]
                     if kind not in ("current", "band", "full", "plain"):
@@ -768,6 +912,14 @@ class Controller:
                     if k in self.layouts:
                         for field in ("fit", "panX", "panY", "zoom", "background"):
                             spec[field] = self.layouts[k][field]
+                        for layer in (
+                            self.layouts[k]["order"] if kind == "current" else ()
+                        ):
+                            if layer in music_art.LAYERS:
+                                spec["layers"][layer] = self.layouts[k]["layers"][layer]
+                            if layer.startswith("sensor_"):
+                                spec["order"].append(layer)
+                                spec["layers"][layer] = self.layouts[k]["layers"][layer]
                     if kind == "band":
                         spec.update(fit="cover", zoom=max(100, spec["zoom"]))
                 else:
@@ -1017,6 +1169,19 @@ def serve(ctrl, port=PORT):
                     return self.external_screen((int(q["w"]), int(q["h"])))
                 if p == "/api/state":
                     return self.send(dict(**ctrl.state(), token=ctrl.token))
+                if p == "/api/sensors":
+                    if self.headers.get("X-Flow") != ctrl.token:
+                        return self.send({}, status=403)
+                    sensors.demand("Picker")
+                    snapshot = sensors.snapshot()
+                    if u.query == "essential":
+                        return self.send(
+                            {
+                                "rows": sensors.essentials(snapshot.values()),
+                                "connected": bool(snapshot),
+                            }
+                        )
+                    return self.send({"rows": list(snapshot.values())})
                 if p == "/api/materials":
                     if self.headers.get("X-Flow") != ctrl.token:
                         return self.send({}, status=403)
@@ -1121,6 +1286,10 @@ def serve(ctrl, port=PORT):
                 if p == "/strip":
                     opts = dict(urllib.parse.parse_qsl(u.query))
                     k = opts["id"]
+                    if k == "music":
+                        return self.send(
+                            png(music_art.record(b"", "vinyl", 180)), "image/png"
+                        )
                     if k not in ctrl.names:
                         raise ValueError()
                     if "generation" in opts:
@@ -1150,6 +1319,7 @@ def serve(ctrl, port=PORT):
                     "/display.js": "display.js",
                     "/app.js": "app.js",
                     "/wall.js": "wall.js",
+                    "/sensors.js": "sensors.js",
                     "/layout.js": "layout.js",
                     "/layout.css": "layout.css",
                     "/wall.css": "wall.css",
@@ -1207,6 +1377,7 @@ def serve(ctrl, port=PORT):
 
     http = ThreadingHTTPServer(("127.0.0.1", port), API)
     http.closing = threading.Event()
+    threading.Thread(target=ctrl.watch_music, args=(http.closing,), daemon=True).start()
     host = "127.0.0.1:" + str(http.server_port)
     threading.Thread(target=http.serve_forever, daemon=True).start()
     return http

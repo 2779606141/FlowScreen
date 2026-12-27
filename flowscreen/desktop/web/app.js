@@ -1,6 +1,8 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const paths={
+ eye:'M2 12Q12 -3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0',
+ eyeOff:'M3 3l18 18M2 12Q5 7 8 6M12 5Q18 5 22 12l-3 4M16 18Q8 21 2 12',
  folder:'M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z M3 10h18',
  movie:'M3 5h18v14H3zM10 9l5 3-5 3z',
  power:'M12 2v10M6.3 5.6a9 9 0 1 0 11.4 0',
@@ -57,8 +59,28 @@ async function exitProgram(){
  $('stopped').querySelector('h2').textContent='程序仍在运行';
  $('stopped').querySelector('p').textContent='请刷新页面重试，或右键托盘图标退出。';
 }
-$('help').onclick=()=>modal('使用说明','<p><b>点选即切换</b><br>点页面名称即可切到水冷屏。勾选框只控制页面是否加入右 Ctrl + ← / → 轮换。轮换中可以拖动排序。</p><p><b>编辑布局</b><br>拖动图层调整位置，滚轮调整大小。编辑时实屏同步预览，切页后回来可继续。保存只更新当前页，取消恢复编辑前的布局。关闭控制台会放弃未保存的草稿。</p><p><b>布局模板</b><br>素材页可套用模板，也可将当前设计保存为模板。模板单独保存，不受取消编辑影响。恢复默认布局后可撤销。</p><b>AI 多任务</b><br>按任务数量分别设置内容、时钟和提醒。绿点表示实屏当前布局。选择数字或预览状态只会更换网页示例，改动会自动保存，并在实屏满足对应任务数量时生效。待处理任务计入总数。点「返回实屏」继续跟随。</p><p><b>实时显示</b><br>保持独立程序和快捷键助手运行即可关闭网页。CPU 温度由后台 Core Temp 提供。AI 额度取自最近一次本机记录。</p>');
+$('help').onclick=()=>modal('使用说明','<p><b>点选即切换</b><br>点页面名称即可切到水冷屏。勾选框只控制页面是否加入右 Ctrl + ← / → 轮换。轮换中可以拖动排序。</p><p><b>编辑布局</b><br>拖动图层调整位置，滚轮调整大小。编辑时实屏同步预览，切页后回来可继续。保存只更新当前页，取消恢复编辑前的布局。关闭控制台会放弃未保存的草稿。</p><p><b>布局模板</b><br>素材页可套用模板，也可将当前设计保存为模板。模板单独保存，不受取消编辑影响。恢复默认布局后可撤销。</p><p><b>音乐律动</b><br>自动切页开启后会跟随音乐，暂停 4 秒后返回。手动切页优先。频谱来自系统输出，不使用麦克风。</p><b>AI 多任务</b><br>按任务数量分别设置内容、时钟和提醒。绿点表示实屏当前布局。选择数字或预览状态只会更换网页示例，改动会自动保存，并在实屏满足对应任务数量时生效。待处理任务计入总数。点「返回实屏」继续跟随。</p><p><b>实时显示</b><br>保持独立程序和快捷键助手运行即可关闭网页。硬件数据来自 FlowScreen 自带的 LibreHardwareMonitor 采集服务。点「自由布局」→「添加传感器」多选指标，拖动摆放。可在托盘菜单「硬件传感器」安装或卸载服务。AI 额度取自最近一次本机记录。</p>');
 function btn(label,cls,html,click){let b=document.createElement('button');b.title=label;b.setAttribute('aria-label',label);b.className=cls;b.innerHTML=html;b.onclick=click;return b}
+function addFieldReset(row,key,label,reset){
+ const wrap=document.createElement('div');
+ wrap.className='resetField';
+ const b=btn('重置'+label,'resetOne',icon('undo'),reset);
+ b.type='button';b.dataset.reset=key;
+ row.replaceWith(wrap);wrap.append(row,b);
+}
+function initFieldResets(){
+ for(const [key,name] of Object.entries({clock:'时间字体',size:'时间大小',ink:'时间颜色',temp:'温度字体',scale:'温度大小',digits:'数字颜色',dial:'指示器',palette:'配色'})){
+  const row=key==='dial'?$('dial').previousElementSibling:key==='palette'?$('scheme').parentElement:$(key).closest('.field');
+  addFieldReset(row,key,name,()=>edit({[key]:state.presets[selected][key]}));
+ }
+ for(const [key,[id]] of Object.entries({...wallRanges,size:['wSize'],ink:['wInk']})){
+  const row=$(id).closest('.field');
+  addFieldReset(row,id,row.firstChild.textContent,()=>editWall({[key]:wallDefaults[key]}));
+ }
+ for(const [key,name] of Object.entries(wallWidgets))
+  addFieldReset($('pos-'+key).closest('.field'),'pos-'+key,name+'位置',()=>positionWall(key,wallDefaults[key]));
+ addFieldReset($('lyricPriority').closest('.field'),'lyricPriority','歌词优先顺序',()=>post({action:'lyricPriority',priority:'auto'}));
+}
 function choice(k,v,label,html,color){
  const b=btn(label,'',html,()=>edit({[k]:v}));b.dataset.val=v;
  if(color)b.style.setProperty('--color',color);$(k).append(b)
@@ -132,16 +154,18 @@ function sceneFields(n){
  function hint(s){
   const p=document.createElement('p');p.className='sceneHelp';p.textContent=s;parent.append(p)
  }
- function field(name){
+ function field(name,k){
   const div=document.createElement('div');div.className='field';
-  const title=document.createElement('span');title.textContent=name;div.append(title);parent.append(div);return div
+  const title=document.createElement('span');title.textContent=name;div.append(title);parent.append(div);
+  addFieldReset(div,'scene-'+k,name,()=>changeScene({[k]:state.sceneDefault[k]}));
+  return div
  }
  function toggle(k,name,yes=true){
   const b=btn(name,'toggle','<span></span>',()=>changeScene({[k]:state.scenes[sceneNum()][k]? (yes===true?false:0):yes}));
-  b.setAttribute('role','switch');b.dataset.toggle=k;field(name).append(b)
+  b.setAttribute('role','switch');b.dataset.toggle=k;field(name,k).append(b)
  }
  function options(k,name,values,seg=false){
-  const row=field(name);
+  const row=field(name,k);
   if(seg){
    const group=document.createElement('div');group.className='segments';
    for(const [value,label] of values){
@@ -187,7 +211,7 @@ function sceneUI(){
   lastN=n;
   const events=n?['normal','answer','confirm','approval','done','failed','stopped','start','stale','noquota']:['empty','mixed','done','failed','stopped','noquota'];
   $('sceneEvent').replaceChildren(new Option('跟随实屏','live'),...events.map(e=>new Option(statusNames[e],e)));
-  $('sceneCopy').replaceChildren(new Option('从其他布局复制…',''),...sceneNames.flatMap((s,i)=>i===n?[]:[new Option(s,i)]),new Option('恢复原页面时钟','page'));
+  $('sceneCopy').replaceChildren(new Option('从本页其他场景复制…',''),...sceneNames.flatMap((s,i)=>i===n?[]:[new Option(s,i)]),new Option('恢复原页面时钟','page'));
  }
  if(fieldKey!==key){fieldKey=key;sceneFields(n)}
  $('sceneEvent').value=sample?demoEvent||(n?'normal':'mixed'):'live';
@@ -252,10 +276,7 @@ function styles(){
 $('reset').onclick=()=>edit(state.presets[selected]);
 $('copy').onchange=()=>{
  const from=$('copy').value;$('copy').value='';
- if(from&&state.styles[from]){
-    const {clock,size,ink}=state.styles[from];
-    edit(selected==='multi'||from==='multi'?{clock,size,ink}:state.styles[from])
- }
+ if(state.aspect?.[selected]&&state.aspect?.[from]&&state.styles[from])edit(state.styles[from])
 };
 function playlist(order,first=state.first){
  if(!order.length){notify('轮换列表至少保留一页');return}
@@ -268,7 +289,10 @@ function rows(){
  const key=JSON.stringify([rot,state.pages,state.loops,state.mode,state.order,state.first,state.layoutEditors,state.online,state.generation===state.ack,selected]);
  if(key!==rowsKey){
  rowsKey=key;
- $('copy').replaceChildren(new Option('从其他页面复制…',''),...Object.keys(state.pages).filter(k=>k!==selected && k!=='multi'&&!state.videos?.[k]).map(k=>new Option(state.pages[k],k)));
+ const images=Object.keys(state.aspect||{}).filter(k=>k!==selected);
+ $('copy').closest('label').hidden=!state.aspect?.[selected];
+ $('copy').disabled=!images.length;
+ $('copy').replaceChildren(new Option(images.length?'从其他图片复制…':'暂无其他图片',''),...images.map(k=>new Option(state.pages[k],k)));
  $('all').innerHTML='全部 <small>'+Object.keys(state.pages).length+'</small>';$('rotation').innerHTML='轮换中 <small>'+state.order.length+'</small>';
  $('all').setAttribute('aria-pressed',!rot);$('rotation').setAttribute('aria-pressed',rot);
  $('listTip').textContent=rot?'拖动或点击箭头调整切换顺序':'勾选页面，加入快捷键轮换';
@@ -391,8 +415,12 @@ function video(){
   v.hidden=false;if(v.paused)v.play().catch(()=>{v.hidden=true})
  }else{v.pause();v.hidden=true}
 }
+$('musicAuto').onchange=e=>post({action:'musicAuto',enabled:e.target.checked},e.target.checked?'音乐自动切页已开启':'音乐自动切页已关闭');
 function render(){
  if(!state)return;
+ $('musicAuto').checked=!!state.musicAuto;
+ $('musicAuto').disabled=!!pending;
+ $('musicHint').textContent=state.musicActive?'已自动切入 · 关闭开关可立即返回':'暂停或停止 4 秒后返回，手动切页优先。';
  rows();styles();
  const frame=selected==='multi'?$('multiFrame'):$('strip');
  const direct=['Flow480','simulator'].includes(state.online),synced=direct&&state.generation===state.ack&&state.mode===selected&&!pending;
@@ -411,6 +439,7 @@ function render(){
   $('hint').textContent=(isLocal(selected)?'本地视频':'Wallpaper Engine')+' · 拖动取景 · 滚轮缩放';
   if(inLayout())$('hint').textContent=layoutHint();
   if(editing()&&!pending&&!state.sleeping&&synced)$('sync').textContent='实时预览 · 尚未保存';
+  if(inLayout()&&layoutSpec().layers.spectrum?.on&&state.audioUnavailable)$('hint').textContent='无法读取默认音频输出，正在重试…';
   const cache=state.videoCache;
   if(cache)$('hint').textContent+=' · 视频缓存共 '+(cache.used/1048576).toFixed(1)+' / '+cache.limit/1048576+' MiB';
   lastId='';return
@@ -497,4 +526,5 @@ async function refresh(){
 document.addEventListener('visibilitychange',()=>{if(!exiting){video();refresh()}});
 initLayout();
 initWall();
+initFieldResets();
 refresh();const poll=setInterval(refresh,650);

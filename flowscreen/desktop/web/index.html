@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN" data-build="__FLOW_BUILD__"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>FlowScreen · 水冷屏控制台</title><link rel="icon" href="/logo.svg"><link rel="stylesheet" href="/style.css?v=__FLOW_BUILD__"><link rel="stylesheet" href="/wall.css?v=__FLOW_BUILD__"><script defer src="/wall.js?v=__FLOW_BUILD__"></script><link rel="stylesheet" href="/layout.css?v=__FLOW_BUILD__"><script defer src="/layout.js?v=__FLOW_BUILD__"></script><script defer src="/app.js?v=__FLOW_BUILD__"></script></head>
+<title>FlowScreen · 水冷屏控制台</title><link rel="icon" href="/logo.svg"><link rel="stylesheet" href="/style.css?v=__FLOW_BUILD__"><link rel="stylesheet" href="/wall.css?v=__FLOW_BUILD__"><script defer src="/wall.js?v=__FLOW_BUILD__"></script><link rel="stylesheet" href="/layout.css?v=__FLOW_BUILD__"><script defer src="/sensors.js?v=__FLOW_BUILD__"></script><script defer src="/layout.js?v=__FLOW_BUILD__"></script><script defer src="/app.js?v=__FLOW_BUILD__"></script></head>
 <body>
 <header><div class="wrap top"><img src="/logo.svg" alt="" width="36"><strong>FlowScreen</strong><span class="sub">水冷屏控制台</span><div id="status" class="spacer">连接中…</div><button class="light" id="popDisplay" title="将当前页面适配到另一台显示器">扩展屏</button><button class="icon" id="help" title="使用说明" aria-label="使用说明" data-i="help"></button>
 <button id="exit" hidden title="退出 FlowScreen" aria-label="退出程序"><i data-i="power"></i><span>退出程序</span></button></div></header>
@@ -12,7 +12,10 @@
 <div class="segments" id="tabs"><button id="all"></button><button id="rotation"></button></div>
 <div class="rows" id="rows"></div>
 <p class="tip" id="listTip"></p>
-<div class="foot"><label class="field">启动页面<select id="first"></select></label>
+<div class="foot">
+<label class="field musicSwitch">播放音乐时自动切页<input id="musicAuto" role="switch" type="checkbox" aria-describedby="musicHint"></label>
+<p id="musicHint" class="note">暂停或停止 4 秒后返回，手动切页优先。</p>
+<label class="field">启动页面<select id="first"></select></label>
 <div class="field">快捷切换<div class="keys"><kbd>右 Ctrl</kbd> + <kbd>←</kbd><kbd>→</kbd></div></div></div>
 </section>
 <section class="center">
@@ -35,6 +38,10 @@
 <section class="settings pane" id="layoutPane" hidden>
 <div class="heading"><h2><i data-i="tune"></i>布局设置</h2><span id="editState">实时预览</span></div>
 <div class="group">
+<div id="musicDesign" hidden>
+<div class="heading"><h3>音乐排版</h3><span id="musicPlayer" role="status"></span></div>
+<div class="segments" id="musicStyles" aria-label="音乐排版"><button data-lyrics="on">歌词版</button><button data-lyrics="off">唱片版 · 无歌词</button></div>
+</div>
 <button class="light" id="priorLayout" hidden title="载入升级前保留的设计，可撤销">导入历史布局</button>
 <div id="stylePanel" hidden>
  <div class="heading"><h3>布局模板</h3><button class="light" id="saveStyle"><i data-i="save"></i>保存为模板</button></div>
@@ -43,12 +50,22 @@
  <button class="light" id="sceneLength" hidden>调整场景时长</button>
 </div>
 <div class="heading"><h3>图层</h3><select id="layerAdd" aria-label="添加组件"></select></div>
+<button id="sensorOpen" type="button">＋ 添加传感器</button>
 <div id="layerList"></div>
 <p class="note" id="layoutNote"></p>
 </div>
 <div class="group second" id="layerFields">
-<div class="heading"><h3 id="layerTitle"></h3><div><button class="light" id="layerFront">置顶</button><button class="light" id="layerBack">置底</button><button class="light" id="layerHide">隐藏</button></div></div>
+<div class="heading"><h3 id="layerTitle"></h3><div><button class="light" id="layerCenter">居中</button><button class="light" id="layerFront">置顶</button><button class="light" id="layerBack">置底</button><button class="light" id="layerHide">隐藏</button></div></div>
 <div id="layoutFocus" class="segments"><button>调整取景</button><button>移动画框</button></div>
+<div id="lyricTools" hidden>
+<div class="heading"><label class="field"><input type="checkbox" id="lyricOnline">联网匹配歌词</label><button id="lyricLoad" class="light">导入 LRC</button></div>
+<label class="field"><input type="checkbox" id="lyricNetease">允许使用网易云音乐</label>
+<label class="field">歌词优先<select id="lyricPriority"><option value="auto">跟随播放器</option><option value="qq">QQ 音乐</option><option value="netease">网易云音乐</option></select></label>
+<p class="note" id="lyricOrder"></p>
+<p class="note">先读本地 LRC 和缓存。联网只用歌名、歌手查找，版本不确定时留空。</p>
+<div class="heading"><span id="lyricStatus" role="status"></span><button id="lyricRetry" class="light">重试</button></div>
+<input type="file" id="lyricFile" accept=".lrc,text/plain" hidden>
+</div>
 <div id="frameTools" hidden>
  <div class="field"><span>画框尺寸</span><div id="frameShortcuts"><button data-frame="full">全屏</button><button data-frame="strip" title="宽 100%、高 40%、黑色底">居中窄条</button></div></div>
  <div class="field"><span>画布底色</span><div id="frameSwatches"></div><label class="colorPick" title="自定义底色"><input type="color" id="canvasColor" aria-label="自定义画布底色"><span id="colorLabel"></span></label></div>
@@ -92,7 +109,7 @@
 <h3>温度指示器</h3><div id="dial"></div>
 <div class="field">配色<span id="scheme"></span></div><div class="swatches" id="palette"></div>
 </div>
-<div class="apply"><label class="field">沿用外观<select id="copy" aria-label="从其他页面复制外观"></select></label><p class="note" id="scope"></p></div>
+<div class="apply"><label class="field">沿用外观<select id="copy" aria-label="从其他图片复制外观"></select></label><p class="note" id="scope"></p></div>
 </section><section id="scenes" class="pane" hidden>
 <div class="heading"><h2><i data-i="tune"></i>AI 场景设置</h2><button id="sceneReset" class="light" title="仅恢复所选场景"><i data-i="undo"></i>重置</button></div>
 <div class="sceneChooser">
@@ -104,7 +121,7 @@
 <div id="sceneTabs" class="segments" role="group" aria-label="场景设置分类"><button>显示内容</button><button>时钟</button><button>提醒</button></div>
 <div id="sceneFields"></div>
 <div class="apply">
-<label class="field">复制设置<select id="sceneCopy"></select></label>
+<label class="field">本页场景<select id="sceneCopy"></select></label>
 <p id="sceneScope" class="note"></p>
 </div>
 </section>
@@ -137,6 +154,12 @@
 <p class="note" id="wallAction">预览和添加都不会切换实屏。</p>
 </aside>
 </div>
+</dialog>
+<dialog id="sensorDialog" aria-labelledby="sensorHeading">
+<div class="heading"><h2 id="sensorHeading">添加传感器</h2><button class="light" id="sensorClose">取消</button></div>
+<input id="sensorSearch" type="search" placeholder="搜索常用指标，如温度、功耗、风扇" aria-label="搜索传感器" autofocus>
+<div id="sensorResults"></div>
+<div class="heading sensorFooter"><span class="note" id="sensorCount"></span><button class="primary" id="sensorConfirm" disabled>添加到屏幕</button></div>
 </dialog>
 <div id="toast" role="status" hidden></div>
 </body></html>

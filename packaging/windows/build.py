@@ -74,7 +74,7 @@ def icon(path):
 
 def assemble(folder, cache):
     sys.path.insert(0, str(ROOT))
-    from flowscreen.desktop.prepare import build
+    from flowscreen.desktop.prepare import build, music_refs
 
     app = folder / "FlowScreen"
     runtime = app / "runtime"
@@ -131,6 +131,9 @@ def assemble(folder, cache):
     csc = (
         Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
     )
+    from sensors_build import build_sensors
+
+    build_sensors(app, cache, csc, folder / "FlowScreen.ico")
     exe = app / "FlowScreen.exe"
     subprocess.run(
         [
@@ -146,10 +149,12 @@ def assemble(folder, cache):
             "/r:System.Windows.Forms.dll",
             "/win32icon:" + str(folder / "FlowScreen.ico"),
             "/out:" + str(exe),
+            *("/r:" + str(path) for path in music_refs()[1]),
             str(HERE / "Launcher.cs"),
+            str(HERE / "Playback.cs"),
             *(
                 str(ROOT / "flowscreen" / "desktop" / "native" / src)
-                for src in ("Flow480.cs", "PanelUsb.cs", "Power.cs")
+                for src in ("Flow480.cs", "PanelUsb.cs", "Power.cs", "MediaSessions.cs")
             ),
         ],
         check=True,

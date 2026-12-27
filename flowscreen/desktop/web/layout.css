@@ -60,6 +60,82 @@
 #stylePanel #sceneLength{margin:0;padding:4px}
 #stylePanel .segments button{font-size:13px}
 @media(max-width:480px){#layoutOpen{font-size:12px;padding:5px 7px}.center .resolution{display:none}}
+
+#sensorOpen{width:100%;height:36px;margin:6px 0 10px;border-radius:10px;color:var(--blue);background:var(--tint);font-size:14px;font-weight:600}
+#sensorOpen:hover{background:#e4e2ff}
+#layerInputs #layer-label,#sensorSearch{border:1px solid var(--line);border-radius:9px;height:34px;padding:0 10px;background:white;font:inherit;color:inherit;min-width:0}
+#layerInputs #layer-label{max-width:65%}
+#sensorDialog{width:min(94vw,680px);max-width:94vw;max-height:90vh}
+#sensorDialog[open]{display:flex;flex-direction:column;gap:16px}
+#sensorSearch{height:36px;width:100%;background:#f7f8fb}
+#sensorResults{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px;align-content:start;overflow:auto;overscroll-behavior:contain;min-height:50px;padding-right:4px}
+#sensorResults h3,#sensorResults .note{grid-column:1/-1}
+#sensorResults h3{display:flex;align-items:baseline;gap:10px;padding:8px 2px 3px;font-size:14px;font-weight:650}
+#sensorResults h3:first-child{padding-top:0}
+#sensorResults small{font-size:12px;font-weight:400;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sensorResults label{display:flex;align-items:center;gap:9px;padding:7px 10px;cursor:pointer;font-size:13px;line-height:1.4;border:1px solid #e8ebf3;border-radius:9px}
+#sensorResults label:hover{background:#f8f9fe;border-color:#c9c7fd}
+#sensorResults label:has(:checked){background:var(--tint);border-color:#aaa5f8}
+#sensorResults input{width:15px;height:15px;flex:none;accent-color:var(--blue);margin:0}
+#sensorResults span{overflow-wrap:anywhere}
+#sensorResults b{margin-left:auto;white-space:nowrap;color:#505c75;font-size:13px;font-weight:500;font-variant-numeric:tabular-nums}
+#sensorDialog .note{line-height:1.6}
+#sensorDialog>.heading,#sensorSearch{flex:none}
+#sensorConfirm{width:auto;padding:10px 18px}
+#layerList button,#layerTitle{overflow-wrap:anywhere;max-width:100%}
+@media(max-width:620px){#sensorDialog{padding:16px}#sensorResults{grid-template-columns:1fr}}
+
+.musicSwitch{cursor:pointer;font-weight:600}
+#musicAuto{appearance:none;cursor:pointer;flex:none;width:39px;height:23px;border-radius:20px;border:0;background:#c6cbd9;padding:3px;margin:0}
+#musicAuto:checked{background:var(--blue)}
+#musicAuto:before{display:block;content:'';width:17px;height:17px;background:white;border-radius:100%;transition:transform .15s;box-shadow:0 1px 3px #131b3426}
+#musicAuto:checked:before{transform:translateX(16px)}
+#musicHint{font-size:12px;line-height:1.5;margin:6px 0 15px;color:var(--mute)}
+.row[data-id=music] .thumb{background:linear-gradient(140deg,#493965,#132336)}
+
+#lyricTools{background:#f7f8fe;border:1px solid #e4e7f7;border-radius:12px;padding:6px 12px;margin-bottom:8px}
+#lyricTools .field{justify-content:flex-start;cursor:pointer;font-size:13px;font-weight:600}
+#lyricOnline,#lyricNetease{width:16px;height:16px;margin:0;accent-color:var(--blue)}
+#lyricStatus{font-size:12px;color:var(--mute)}
+#lyricTools .note{font-size:12px;margin:5px 0}
+#lyricPriority{margin-left:auto}
+#musicDesign{display:grid;gap:8px}
+#musicPlayer{font-size:12px;color:var(--mute)}
+#musicStyles button[aria-pressed=true]{color:var(--blue)}
+body[data-page=music] #layerList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+#layerList .musicLayer{display:flex;align-items:stretch;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+#layerList .musicLayer:has([aria-pressed=true]){background:var(--tint);border-color:#a7a4f8}
+#layerList .musicLayer button{border:none;border-radius:0;padding:5px 7px}
+#layerList .musicLayer button:focus-visible{outline-offset:-3px}
+#layerList .musicLayer [data-layer]{flex:1;white-space:nowrap}
+#layerList .musicLayer [data-toggle]{width:32px;color:var(--blue)}
+#layerList .musicLayer [data-toggle]:hover{background:#e3e3ff}
+#layerList .musicLayer[data-visible=false] button{color:var(--mute);background:#f6f7fa}
+#layerList .musicLayer svg{width:16px;height:16px}
+#layerList>button{overflow-wrap:anywhere}
+.resetField{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) 25px;gap:6px}
+.resetField:has(>[hidden]){display:none}
+.resetField>.field{min-width:0;gap:6px}
+.resetOne{width:25px;height:25px;border-radius:7px;color:#74819a}
+.resetOne svg{width:16px;height:16px}
+.resetOne:enabled:hover,.resetOne:focus-visible{background:var(--tint);color:var(--blue)}
+#widgetList .resetField+.resetField{margin-top:10px}
+#layerInputs .resetField .field{gap:5px}
+#layerInputs .resetField output{width:39px;white-space:nowrap}
+#layerFields>.heading{flex-wrap:wrap;gap:4px}
+#layerFields>.heading>div{display:flex;flex-wrap:wrap;margin-left:auto}
+#layerFields>.heading button{padding-inline:6px}
+#layerTitle{overflow-wrap:anywhere}
+#sceneFields .resetField .field{font-size:13px}
+#sceneFields .resetField .segments button{font-size:12px}
+#sceneFields .resetField select{max-width:51%}
+#lyricTools .resetField{margin-top:5px}
+#lyricTools .resetField select{flex:1}
+#classic .resetField select{max-width:60%}
+@media(min-width:1011px){
+ body[data-page=music] :is(.center,.library){align-self:start;position:sticky;top:12px;min-height:clamp(630px,calc(100vh - 135px),830px)}
+}
+#layerInputs #layer-offset+output{width:63px}
 #layoutFrame:not(.editable){pointer-events:none;touch-action:auto;cursor:default}
 #editActions{display:flex;gap:6px;align-items:center;margin-left:auto}
 #editActions:not([hidden])+.resolution{display:none}

@@ -284,8 +284,12 @@ def widget(label, value, size, ink, shade):
 
     def draw(x, text, sz, color, anchor="mm"):
         f = ImageFont.truetype("bahnschrift.ttf", round(sz * 2 * size / 100))
+        baseline = h + 1
+        if clock:
+            _, top, _, bottom = f.getbbox(text, anchor=anchor, stroke_width=2)
+            baseline = h - round((top + bottom) / 2)
         d.text(
-            (round(x * w * 2), h + 1),
+            (round(x * w * 2), baseline),
             text,
             anchor=anchor,
             font=f,

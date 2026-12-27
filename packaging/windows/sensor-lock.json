@@ -1,0 +1,65 @@
+[
+  [
+    "BlackSharp.Core",
+    "1.2.2",
+    "lib/net472/BlackSharp.Core.dll",
+    "1cd4c0a1290abbb476ddb118c8461c00a446fe2c971413946a7ab2c7dfa571a1",
+    "https://github.com/Blacktempel/BlackSharp ee9cdfeefcfee0f5c4c9fb8919dcce5f89bce7cc"
+  ],
+  [
+    "DiskInfoToolkit",
+    "2.2.1",
+    "lib/net472/DiskInfoToolkit.dll",
+    "e1f9774e4d26121e35ca1c1d2f17c3680d66cb31aa1d71efb06ffd49555d907e",
+    "https://github.com/Blacktempel/DiskInfoToolkit 87ffc498301c92ef61d2b8c3066928bf4cf51409"
+  ],
+  [
+    "HidSharp",
+    "2.6.4",
+    "lib/netstandard2.0/HidSharp.dll",
+    "cf55d4b4d7b42dc1d8496b7b592ba00d1ecd48a70bc07bd8dabd3e9976d108e7",
+    ""
+  ],
+  [
+    "LibreHardwareMonitorLib",
+    "0.9.7-pre769",
+    "runtimes/win-x64/lib/net472/LibreHardwareMonitorLib.dll",
+    "56afd67642885f161b9c81f516b7c821bc30281841dac558db6617314bfb9831",
+    "https://github.com/LibreHardwareMonitor/LibreHardwareMonitor a8381734697f901ed3a99706bab62c867c4bb62e"
+  ],
+  [
+    "RAMSPDToolkit-NDD",
+    "1.6.3",
+    "lib/net472/RAMSPDToolkit-NDD.dll",
+    "e61f6f7a09837fe77ef6c30f0d9519aa5f55dd52bf208df2ff827585938922ae",
+    "https://github.com/Blacktempel/RAMSPDToolkit 69aab150784385dc2733a31f3332f646ab3c2e16"
+  ],
+  [
+    "System.Buffers",
+    "4.6.1",
+    "lib/net462/System.Buffers.dll",
+    "b00451e91d016fbec091ad1e361f3a7015e1d91d4047f7e48a74455b2a673d79",
+    "https://github.com/dotnet/maintenance-packages 6b84308c9ad012f53240d72c1d716d7e42546483"
+  ],
+  [
+    "System.Memory",
+    "4.6.3",
+    "lib/net462/System.Memory.dll",
+    "26078aeb758c9ae985e8bf851f973026061da6a5eb4837204d0c2d2204c72955",
+    "https://github.com/dotnet/maintenance-packages f62ca0009b038cab4725a720f386623a969d73ad"
+  ],
+  [
+    "System.Numerics.Vectors",
+    "4.6.1",
+    "lib/net462/System.Numerics.Vectors.dll",
+    "2bc500a86dcb02f2032d6d877f9e2d6e9e4a79080e57239b4198679d4031f2c7",
+    "https://github.com/dotnet/maintenance-packages 6b84308c9ad012f53240d72c1d716d7e42546483"
+  ],
+  [
+    "System.Runtime.CompilerServices.Unsafe",
+    "6.1.2",
+    "lib/net462/System.Runtime.CompilerServices.Unsafe.dll",
+    "5f6a7f53af3465f92beb6da873ebe0e496206c313313b98badee4355a6b25937",
+    "https://github.com/dotnet/maintenance-packages f62ca0009b038cab4725a720f386623a969d73ad"
+  ]
+]

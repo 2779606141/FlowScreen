@@ -17,6 +17,7 @@ sealed class Launcher : IDisposable {
     readonly NotifyIcon tray = new NotifyIcon();
     readonly ContextMenuStrip menu = new ContextMenuStrip();
     readonly ToolStripMenuItem device, ai;
+    readonly Playback playback = new Playback();
     Process child;
     volatile bool exitRequested;
     bool embedded;
@@ -35,11 +36,27 @@ sealed class Launcher : IDisposable {
         ai = new ToolStripMenuItem("启用 Codex…", null, delegate { ToggleAI(); });
         menu.Items.Add(device);
         menu.Items.Add(ai);
+        var sensors = new ToolStripMenuItem("硬件传感器");
+        sensors.DropDownItems.Add("安装或修复采集服务…", null, delegate { Sensors("install"); });
+        sensors.DropDownItems.Add("卸载采集服务…", null, delegate { Sensors("remove"); });
+        menu.Items.Add(sensors);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("退出 FlowScreen", null, delegate { Application.Exit(); });
         tray.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         tray.ContextMenuStrip = menu;
         tray.DoubleClick += delegate { Open(); };
+    }
+
+    void Sensors(string mode) {
+        try {
+            var info = new ProcessStartInfo(Path.Combine(Root, "FlowScreenSensorSetup.exe"), mode) {
+                Verb = "runas", UseShellExecute = true
+            };
+            using (var p=Process.Start(info)) {
+                p.WaitForExit();
+                if (p.ExitCode==0) MessageBox.Show(mode=="install" ? "服务已启用。打开自由布局，选择添加传感器。" : "已卸载采集服务，保留现有布局。",Title);
+            }
+        } catch (Exception e) { MessageBox.Show(e.Message, Title); }
     }
 
     ProcessStartInfo Command(string args) {
@@ -48,6 +65,7 @@ sealed class Launcher : IDisposable {
         info.CreateNoWindow = true;
         info.WorkingDirectory = home;
         info.EnvironmentVariables["FLOWSCREEN_DESKTOP_HOME"] = home;
+        info.EnvironmentVariables["FLOWSCREEN_PLAYBACK"] = playback.Name;
         info.EnvironmentVariables.Remove("FLOWSCREEN_HOST");
         info.EnvironmentVariables.Remove("FLOWSCREEN_MAP_SUFFIX");
         return info;
@@ -195,6 +213,7 @@ sealed class Launcher : IDisposable {
         tray.Visible = false;
         tray.Dispose();
         menu.Dispose();
+        playback.Dispose();
         Stop();
     }
 
@@ -232,6 +251,7 @@ sealed class Launcher : IDisposable {
                     app.Switch(app.Linked ? File.ReadAllText(app.Saved) : null, background);
                     app.tray.Visible = true;
                     timer.Tick += delegate {
+                        app.playback.Tick();
                         if (app.exitRequested || quit.WaitOne(0)) {
                             timer.Stop();
                             Application.Exit();

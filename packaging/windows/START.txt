@@ -11,7 +11,7 @@ FlowScreen Desktop  |  Windows x64
    已使用 WinUSB 的两个接口无需原厂 DLL。使用原厂驱动时仍需指定版本的
    MSDISPLAYSDKWRRAPER.dll。软件不会换驱动。用右 Ctrl + ← / → 切页。
    连接选择会保留到下次启动。选择“断开实屏，切回预览”取消。
-5. CPU 温度需另行运行 Core Temp，NVIDIA 指标需要 NVML。
+5. 右键托盘 → 硬件传感器 → 安装或修复采集服务（需管理员确认）。CPU 温度还需要系统已安装 PawnIO。点「自由布局」→「添加传感器」，搜索并多选，然后拖动摆放，滚轮缩放。
    中文内容依赖 Windows 中文字体。AI 默认使用示例，开启后旁人可能看到会话摘要。
 6. 更新请先从托盘退出，完整解压新版到新目录再启动。无需安装 Python 或编译。
 7. 如需登录后静默启动，可把 FlowScreen.exe 的快捷方式放入 shell:startup，
@@ -39,3 +39,6 @@ https://github.com/2779606141/FlowScreen/blob/main/docs/desktop.md
 Project license: LICENSE. Python: runtime/LICENSE.txt. Pillow: runtime/pillow-*.dist-info/licenses/.
 Font license: runtime/flowscreen/desktop/fonts/OFL.txt.
 Window capture license: LICENSE-windows-capture.txt.
+
+音乐律动可直接编辑。其他页面在自由布局中添加音乐组件。播放音乐时自动切页默认关闭，开启后暂停或停止 4 秒返回原页面，手动切页优先。频谱来自系统默认音频输出。
+音乐律动 → 同步歌词可导入当前曲目的 LRC 或开启联网匹配。优先使用本地歌词和缓存，联网时用歌名和歌手查找歌词。默认跟随 QQ 音乐或网易云音乐（需允许），也能手动设置歌词优先来源。可切换歌词版和无歌词的唱片版，点击眼睛控制组件显隐。版本不确定时留空。可拖动、缩放、调整字号及同步时间。

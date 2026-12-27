@@ -1,6 +1,13 @@
 'use strict';
 // A tab owns its drafts across page switches. Only Save commits a layout.
-const layerNames={media:'素材',glass:'玻璃光带',clock:'时间',date:'日期',cpu:'CPU',gpu:'GPU',perf:'性能曲线',memory:'内存空间',week:'一周日历',ai:'AI 监控',multi:'AI 多任务'};
+const musicNames={lyrics:'同步歌词',aura:'流光背景',disc:'唱片封面',songProgress:'播放进度',songTitle:'歌名',songArtist:'歌手',songTime:'播放时间',spectrum:'实时频谱'};
+const musicLooks={
+ lyrics:{single:'单行',three:'三行滚动',five:'五行滚动'},
+ aura:{flow:'随封面流动',still:'静态取色'},disc:{vinyl:'旋转黑胶',circle:'圆形封面',rounded:'圆角封面',square:'方形封面'},
+ songProgress:{ring:'沿封面轮廓',bar:'横向',vertical:'竖向'},songTime:{time:'已播 / 总时长',remaining:'剩余时间'},
+ spectrum:{mirror:'镜像频谱',bars:'频谱柱',wave:'波点'},songTitle:{scroll:'超长滚动',clip:'固定'},songArtist:{scroll:'超长滚动',clip:'固定'}
+};
+const layerNames={...musicNames,media:'素材',glass:'玻璃光带',clock:'时间',date:'日期',cpu:'CPU',gpu:'GPU',perf:'性能曲线',memory:'内存空间',week:'一周日历',ai:'AI 监控',multi:'AI 多任务'};
 const layerFonts={wide:'宽体',electro:'电子',segment:'数码管'};
 const layerColors={white:'纯白',ice:'冰蓝',mint:'薄荷'};
 const layoutHistory=new Map(),editor=crypto.randomUUID();
@@ -87,9 +94,9 @@ function initEditor(){
 let layerPage='',layerKey='',layerMode='crop',layerDrag=null,layerLast=0,fieldSignature='',listSignature='',undoStamp=0;
 const layoutSpec=()=>state?.layouts?.[selected];
 const inLayout=()=>!!layoutSpec()?.enabled;
-const layerPrimary=()=>selected.startsWith('u')||selected.startsWith('v')?'media':selected;
+const layerPrimary=()=>selected==='music'?'disc':selected.startsWith('u')||selected.startsWith('v')?'media':selected;
 const layerMedia=()=>Object.fromEntries(Object.entries(state.pages).filter(([k])=>k.startsWith('u')||k.startsWith('v')));
-const layerName=k=>k==='media'?(layoutSpec().source.startsWith('u')?'图片':isScene(layoutSpec().source)?'场景':'视频'):layerNames[k];
+const layerName=k=>k.startsWith('sensor_')?layoutSpec().layers[k].label:k==='media'?(layoutSpec().source.startsWith('u')?'图片':isScene(layoutSpec().source)?'场景':'视频'):layerNames[k];
 const layoutCrop=()=>layerKey==='media'&&layerMode==='crop';
 function layoutHint(){
  if(!editing())return state.layoutEditors[selected]?'其他窗口正在编辑此页':'点击「编辑布局」调整画面和组件';
@@ -109,18 +116,53 @@ function saveLayout(spec){
  state.layouts[selected]=spec;
  return post({action:'layout',editor,id:selected,spec});
 }
+// Keep a standard outline paired with the cover. Once moved or resized
+// independently, the progress layer retains the user's own geometry.
+function discOutline(disc){
+ const size=Math.min(100,disc.size+4);
+ const axis=v=>size===100?50:Math.max(0,Math.min(100,Math.round((v*(100-disc.size)-200)/(100-size))));
+ return {x:axis(disc.x),y:axis(disc.y),size};
+}
 function modifyLayer(edit,field){
  if(!editing())return;
  rememberLayout(field);
  const spec=structuredClone(layoutSpec());
+ const {disc,songProgress:progress}=spec.layers;
+ const paired=layerKey==='disc'&&progress.look==='ring'&&equal(discOutline(disc),progress);
  edit(spec,spec.layers[layerKey]);
+ if(paired&&spec.layers.lyrics.on===layoutSpec().layers.lyrics.on)Object.assign(progress,discOutline(disc));
  saveLayout(spec);
+}
+// The two editions exchange only their music geometry. All other component
+// switches, text styles, lyric settings and manually added layers stay shared.
+function showMusicLayer(spec,key,on){
+ const item=spec.layers[key];
+ if(key==='lyrics'&&item.on!==on){
+  for(const [name,other] of Object.entries(spec.musicAlt)){
+   const layer=spec.layers[name];
+   for(const prop of Object.keys(other))[layer[prop],other[prop]]=[other[prop],layer[prop]];
+  }
+ }
+ item.on=on;
+}
+function toggleMusic(key,on){
+ if(layoutSpec().layers[key].on===on)return;
+ if(on)layerKey=key;
+ modifyLayer(s=>showMusicLayer(s,key,on));
 }
 function layerRect(k,spec){
  const l=spec.layers[k],w=l.size;
  let ratio=0.4;
  if(k==='media')return {left:(100-w)*l.x/100,top:(100-spec.height)*l.y/100,width:w,height:spec.height};
- if(k==='multi')ratio=1;
+ if(k==='multi'||k==='disc'||k==='aura')ratio=1;
+ if(k==='songProgress'){
+  const wide=l.look==='vertical'?w*.045:w,high=l.look==='bar'?w*.045:w;
+  return {left:(100-wide)*l.x/100,top:(100-high)*l.y/100,width:wide,height:high}
+ }
+ if(k==='spectrum')ratio=.18;
+ if(['songTitle','songArtist'].includes(k))ratio=.12;
+ if(k==='songTime')ratio=Math.max(.16,18/(w*4.8));
+ if(k==='lyrics')ratio=({single:1,three:3,five:5}[l.look])*Math.max(.078*l.scale/100,12/(w*4.8));
  if(k==='clock')ratio=l.look==='badge'?53/122:0.3;
  if(k==='date')ratio=96/360;
  if(k==='cpu'||k==='gpu')ratio=l.look==='badge'?43/106:128/(['bar','steps'].includes(l.look)?184:132);
@@ -130,52 +172,105 @@ function layerRect(k,spec){
 function layerSelect(key){
  layerKey=key;layerMode='crop';render();
 }
+function fieldValue(id,val){
+ if(id==='offset')return val===0?'0 秒':(val>0?'早 ':'晚 ')+(Math.abs(val)/1000).toFixed(1)+' 秒';
+ return val+'%';
+}
+function progressPositions(spec){
+ return selected==='music'&&!spec.layers.lyrics.on?
+  {ring:[50,9],bar:[50,60],vertical:[82,9]}:{ring:[50,6],bar:[50,46],vertical:[76,6]};
+}
+function resetLayerValue(id,el,apply){
+ const spec=layoutSpec(),layer=spec.layers[layerKey];
+ if(!layer||state.mode!==selected||!state.layoutDefaults)return;
+ const base=state.layoutDefaults;
+ let value=base.layers[layerKey]?.[id]??base[id];
+ if(layerKey.startsWith('sensor_'))value=({x:50,y:50,size:38,opacity:100,shade:65,ink:'white',digits:'auto',look:'stack'})[id];
+ if(layerKey==='songProgress'){
+  if(layer.look==='ring'&&spec.layers.disc.on&&['x','y','size'].includes(id))value=discOutline(spec.layers.disc)[id];
+  else if(id==='x'||id==='y')value=progressPositions(spec)[layer.look][id==='x'?0:1];
+ }
+ if(id==='source')value=layerMedia()[selected]?selected:el.dataset.initial;
+ if(id==='ink'&&value==='auto'&&layer.look==='badge')value='white';
+ if(id==='height')value=100;
+ if(value===undefined)return;
+ el.value=String(value);
+ apply(true,true);
+}
 function layerInput(id,label,value,options,min=0,max=100){
  const row=document.createElement('label');
  row.className='field';row.textContent=label;
  const el=document.createElement(options?'select':'input');
  el.id='layer-'+id;
+ if(id==='source')el.dataset.initial=value;
  row.append(el);
  if(options){
   for(const [k,title] of Object.entries(options))el.add(new Option(title,k));
  }else{
   el.type='range';el.min=min;el.max=max;
+  if(id==='offset')el.step=100;
   row.append(document.createElement('output'));
  }
- const apply=finish=>{
+ const apply=(finish,reset=false)=>{
   if(!finish&&performance.now()-layerLast<70)return;
   const val=options?(typeof value==='boolean'?el.value==='true':el.value):+el.value;
   const field=Object.hasOwn(layoutSpec().layers[layerKey],id)?layerKey:null;
   if((field?layoutSpec().layers[field]:layoutSpec())[id]===val)return;
   layerLast=performance.now();
   modifyLayer((s,l)=>{
+   if(layerKey==='songProgress'&&id==='look'){
+    const pos=progressPositions(s);
+    const [x,y]=pos[l.look],outline=discOutline(s.layers.disc);
+    if((l.look==='ring'&&equal(outline,l))||(l.x===x&&l.y===y)){
+     if(val==='ring'&&s.layers.disc.on)Object.assign(l,outline);
+     else [l.x,l.y]=pos[val];
+    }
+   }
    (field?l:s)[id]=val;
    if(layerKey==='media'&&(id==='height'||id==='size'))s.zoom=Math.max(minZoom(s),s.zoom);
-   if(id==='source')Object.assign(s,{panX:50,panY:50,zoom:100});
+   if(!reset&&id==='source')Object.assign(s,{panX:50,panY:50,zoom:100});
    if(id==='look'&&val==='badge'&&l.ink==='auto')l.ink='white';
    if(id==='look'&&layerKey==='clock'&&val==='badge'&&l.size>55)Object.assign(l,{size:27,shade:55})
-  },options?null:layerKey+id);
+  },options||reset?null:layerKey+id);
  };
- if(!options)el.oninput=()=>{row.lastChild.value=el.value+'%';apply(false)};
+ if(!options)el.oninput=()=>{el.nextElementSibling.value=fieldValue(id,+el.value);apply(false)};
  el.onchange=()=>apply(true);
  $('layerInputs').append(row);
+ addFieldReset(row,el.id,label,()=>resetLayerValue(id,el,apply));
 }
 function layerFields(spec){
  const item=spec.layers[layerKey];
  $('layerFields').hidden=!item;
  $('layerBox').hidden=!item||$('layoutFrame').hidden;
  if(!item)return;
+ $('lyricTools').hidden=layerKey!=='lyrics';
+ if(layerKey==='lyrics'){
+  $('lyricOnline').checked=state.lyricOnline;
+  $('lyricNetease').checked=state.lyricNetease;
+  $('lyricNetease').disabled=!state.lyricOnline;
+  $('lyricPriority').value=state.lyricPriority;
+  $('lyricPriority').disabled=!state.lyricOnline;
+  $('lyricPriority').querySelector('[value="netease"]').disabled=!state.lyricNetease;
+  $('lyricOrder').hidden=!state.lyricOnline;
+  $('lyricOrder').textContent='联网顺序 · '+state.lyricOrder.join(' → ');
+  $('lyricStatus').textContent=state.lyricStatus;
+  $('lyricLoad').disabled=!state.lyricKey;
+  $('lyricRetry').disabled=!state.lyricKey;
+ }
+ $('layerHide').textContent=layerKey.startsWith('sensor_')?'删除':'隐藏';
  const rect=layerRect(layerKey,spec);
  for(const [k,v] of Object.entries(rect))$('layerBox').style[k]=v+'%';
  const focus=layoutCrop();
  $('layerTitle').textContent=layerName(layerKey);
  $('layoutFocus').hidden=layerKey!=='media';
  frameTools(spec,item);
+ $('layerCenter').disabled=focus?spec.panX===50&&spec.panY===50:item.x===50&&item.y===50;
+ $('layerCenter').title=focus?'取景居中':'水平和垂直位置恢复到 50%';
  [...$('layoutFocus').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===+!focus));
  const visible=spec.order.filter(k=>spec.layers[k].on);
  $('layerFront').disabled=layerKey===visible.at(-1);
  $('layerBack').disabled=layerKey===visible[0];
- const sig=[layerKey,item.look,focus,layerKey==='media'?JSON.stringify(layerMedia()):''].join('/');
+ const sig=[selected,layerKey,item.look,focus,layerKey==='media'?JSON.stringify(layerMedia()):''].join('/');
  if(fieldSignature!==sig){
   fieldSignature=sig;
   $('layerInputs').replaceChildren();
@@ -195,6 +290,16 @@ function layerFields(spec){
    if(layerKey==='multi')input('native','内置时钟',{true:'跟随场景',false:'隐藏'});
    if(layerKey==='clock')input('look','时间样式',{badge:'小号悬浮',...layerFonts});
    if(layerKey==='date')input('look','日期格式',{short:'月 / 日',long:'年.月.日',weekday:'星期 + 月日'});
+   if(musicNames[layerKey])input('look','样式',musicLooks[layerKey]);
+   if(layerKey==='lyrics'){
+    input('scale','字号',null,70,145);
+    input('offset','同步微调',null,-10000,10000);
+   }
+   if(layerKey.startsWith('sensor_')){
+    sensorLabelField(item);
+    input('look','显示方式',{stack:'名称在上',line:'单行显示',value:'仅数值和单位'});
+    input('digits','小数位数',{auto:'自动',0:'整数',1:'1 位',2:'2 位',3:'3 位'});
+   }
    const gauge=['cpu','gpu'].includes(layerKey);
    if(gauge){
     input('look','指示器',{badge:'小号悬浮',ring:'圆环',tick:'刻度环',bar:'横向条',steps:'分段条'});
@@ -203,8 +308,8 @@ function layerFields(spec){
      input('palette','指示配色',Object.fromEntries(Object.entries(palettes).map(([k,v])=>[k,v[0]])));
     }
    }
-   if(item.ink)input('ink','文字颜色',gauge&&item.look!=='badge'?{...layerColors,auto:'随指示器'}:layerColors);
-   if(layerKey!=='media')input('size','宽度',null,20,100);
+   if(item.ink)input('ink',musicNames[layerKey]?'颜色':'文字颜色',musicNames[layerKey]?{...layerColors,auto:'封面取色'}:gauge&&item.look!=='badge'?{...layerColors,auto:'随指示器'}:layerColors);
+   if(layerKey!=='media')input('size',item.look==='vertical'?'高度':'宽度',null,20,100);
    input('x','水平位置');
    input('y','垂直位置');
    if(item.shade!==undefined)input('shade','底色浓度');
@@ -222,10 +327,11 @@ function layerFields(spec){
  for(const el of $('layerInputs').querySelectorAll('input,select')){
   const id=el.id.slice(6);
   const val=id==='zoom'?Math.max(minZoom(spec),spec.zoom):item[id]??spec[id];
+  if(el.type==='text'&&document.activeElement===el)continue;
   if(el.type==='range'&&el.matches(':active'))continue;
   el.value=String(val);
   if(el.type==='range'){
-   el.nextElementSibling.value=val+'%';
+   el.nextElementSibling.value=fieldValue(id,val);
    el.disabled=(id==='x'&&rect.width===100)||(id==='y'&&rect.height===100);
   }
  }
@@ -369,20 +475,42 @@ function layoutView(){
   return true
  }
  if(!visible.includes(layerKey))layerKey=visible[0]||'';
+ const isMusic=selected==='music';
+ $('musicDesign').hidden=!isMusic;
+ if(isMusic){
+  const player={qq:'QQ 音乐',netease:'网易云音乐'}[state.musicPlayer];
+  $('musicPlayer').textContent=state.lyricKey?(player||'其他播放器')+(state.musicPlaying?' · 播放中':' · 已暂停'):'等待播放';
+  for(const b of $('musicStyles').children)b.setAttribute('aria-pressed',(b.dataset.lyrics==='on')===spec.layers.lyrics.on);
+ }
  renderStyles(spec);
  $('layoutUndo').disabled=!layoutHistory.get(selected)?.length;
- const sig=JSON.stringify([selected,visible,layerKey,state.pages,spec.source]);
+ const sig=JSON.stringify([selected,visible,visible.map(layerName),layerKey,state.pages,spec.source]);
  if(sig!==listSignature){
   listSignature=sig;
   $('layerList').replaceChildren();
-  for(const k of visible){
-   const b=document.createElement('button');
+  const keys=isMusic?spec.order.filter(k=>spec.layers[k].on||musicNames[k]).reverse():visible;
+  for(const k of keys){
+   const b=document.createElement('button'),on=spec.layers[k].on;
    b.textContent=layerName(k);b.dataset.layer=k;b.setAttribute('aria-pressed',k===layerKey);
-   b.onclick=()=>layerSelect(k);$('layerList').append(b)
+   b.onclick=()=>on?layerSelect(k):toggleMusic(k,true);
+   if(isMusic&&musicNames[k]){
+    const row=document.createElement('div'),toggle=document.createElement('button');
+    row.className='musicLayer';row.dataset.visible=on;
+    toggle.dataset.toggle=k;toggle.innerHTML=icon(on?'eye':'eyeOff');
+    toggle.title=(on?'隐藏':'显示')+layerName(k);
+    toggle.setAttribute('aria-label',toggle.title);
+    toggle.onclick=()=>toggleMusic(k,!on);
+    row.append(b,toggle);$('layerList').append(row);
+   }else $('layerList').append(b);
   }
   const add=$('layerAdd');
   add.replaceChildren(new Option('＋ 添加组件',''));
-  for(const k of spec.order)if(k!=='media'&&!spec.layers[k].on)add.add(new Option(layerName(k),k));
+  const musicGroup=document.createElement('optgroup');musicGroup.label='音乐组件';
+  for(const k of spec.order)if(k!=='media'&&!spec.layers[k].on){
+   const option=new Option(layerName(k),k);
+   if(musicNames[k])musicGroup.append(option);else add.add(option)
+  }
+  if(musicGroup.children.length)add.insertBefore(musicGroup,add.children[1]||null);
   if(!spec.layers.media.on){
    const group=document.createElement('optgroup');group.label='页面库素材';
    for(const [id,name] of Object.entries(layerMedia()))group.append(new Option(name,id));
@@ -390,7 +518,7 @@ function layoutView(){
   }
   add.disabled=add.options.length===1;
  }
- $('layoutNote').textContent=state.legacy?.includes(spec.source)?'旧图片只保留了中间区域。重新导入原图即可重新取景。':visible.length?'图层从前到后排列 · 点击名称编辑':'暂无可见图层，添加组件即可显示。';
+ $('layoutNote').textContent=isMusic?'点眼睛显隐 · 两版分别保存位置和大小':state.legacy?.includes(spec.source)?'旧图片只保留了中间区域。重新导入原图即可重新取景。':visible.length?'图层从前到后排列 · 点击名称编辑':'暂无可见图层，添加组件即可显示。';
  layerFields(spec);
  return true;
 }
@@ -400,6 +528,25 @@ function moveLayer(s,k,front){
 }
 function initLayout(){
  initStyles();
+ initSensors();
+ for(const b of $('musicStyles').children)b.onclick=()=>toggleMusic('lyrics',b.dataset.lyrics==='on');
+ $('lyricPriority').onchange=e=>post({action:'lyricPriority',priority:e.target.value});
+ $('lyricNetease').onchange=e=>post({action:'lyricNetease',enabled:e.target.checked});
+ $('lyricOnline').onchange=e=>post({action:'lyricOnline',enabled:e.target.checked});
+ $('lyricRetry').onclick=()=>post({action:'lyricRetry'});
+ $('lyricLoad').onclick=()=>{
+  $('lyricFile').dataset.song=state.lyricKey;
+  $('lyricFile').click()
+ };
+ $('lyricFile').onchange=e=>{
+  const file=e.target.files[0],key=e.target.dataset.song;e.target.value='';
+  if(!file)return;
+  if(file.size>524288)return notify('请选择不超过 512 KB 的 LRC 文件');
+  const reader=new FileReader();
+  reader.onload=()=>post({action:'lyricFile',key,content:reader.result.split(',')[1]},'已为当前歌曲保存本地歌词');
+  reader.onerror=()=>notify('歌词文件读取失败');
+  reader.readAsDataURL(file);
+ };
  initEditor();
  $('layoutUndo').onclick=()=>{
   const item=layoutHistory.get(selected)?.pop();
@@ -412,15 +559,26 @@ function initLayout(){
  $('layerAdd').onchange=e=>{
   const key=e.target.value;e.target.value='';
   if(!key)return;
+  if(selected==='music'&&musicNames[key]){toggleMusic(key,true);return}
   const media=!!layerMedia()[key];
   layerKey=media?'media':key;layerMode='crop';
   modifyLayer((s,l)=>{
    l.on=true;
    if(media&&s.source!==key)Object.assign(s,{source:key,height:100,panX:50,panY:50,zoom:100});
-   moveLayer(s,layerKey,!media)
+   if(media)s.layers.aura.on=false;
+   if(key==='aura'&&s.layers.media.on)l.opacity=45;
+   moveLayer(s,layerKey,!media&&(key!=='aura'||s.layers.media.on))
   });
  };
- $('layerHide').onclick=()=>modifyLayer((s,l)=>{l.on=false});
+ $('layerHide').onclick=()=>modifyLayer((s,l)=>{
+  if(layerKey.startsWith('sensor_')){
+   delete s.layers[layerKey];s.order=s.order.filter(k=>k!==layerKey);
+  }else if(selected==='music'&&musicNames[layerKey])showMusicLayer(s,layerKey,false);
+  else l.on=false;
+ });
+ $('layerCenter').onclick=()=>modifyLayer((s,l)=>{
+  if(layoutCrop())Object.assign(s,{panX:50,panY:50});else Object.assign(l,{x:50,y:50})
+ });
  $('layerFront').onclick=()=>modifyLayer(s=>moveLayer(s,layerKey,true));
  $('layerBack').onclick=()=>modifyLayer(s=>moveLayer(s,layerKey,false));
  [...$('layoutFocus').children].forEach((b,i)=>b.onclick=()=>{layerMode=i?'move':'crop';render()});
@@ -432,6 +590,16 @@ function initLayout(){
   const x=(e.clientX-bounds.left)*100/bounds.width,y=(e.clientY-bounds.top)*100/bounds.height;
   const hit=s.order.slice().reverse().find(k=>{
    const r=layerRect(k,s);
+   if(k==='songProgress'&&s.layers[k].look==='ring'){
+    const disc=s.layers.disc,dx=Math.abs(x-r.left-r.width/2),dy=Math.abs(y-r.top-r.height/2);
+    if(disc.on&&['square','rounded'].includes(disc.look)){
+     const radius=r.width*(disc.look==='rounded' ? .16 : .015);
+     const corner=r.width*.48-radius;
+     const a=dx-corner,b=dy-corner;
+     const distance=Math.hypot(Math.max(a,0),Math.max(b,0))+Math.min(Math.max(a,b),0)-radius;
+     if(Math.abs(distance)>Math.max(1.1,r.width*.03))return false;
+    }else if(Math.abs(Math.hypot(dx,dy)-r.width*.47)>Math.max(2,r.width*.05))return false
+   }
    return s.layers[k].on&&x>=r.left&&y>=r.top&&x<=r.left+r.width&&y<=r.top+r.height;
   });
   if(!hit)return;

@@ -1,48 +1,12 @@
-"""Windows counters and optional local Core Temp / NVIDIA readings, adapted from Flow480."""
+"""Windows counters and optional local FlowScreen Sensors / NVIDIA readings, adapted from Flow480."""
 
 import ctypes as c
 import os
-import struct
 import winreg
+import time
 
+from . import sensors
 from .core import number
-
-
-def core_temp():
-    # Open existing mapping read-only. Opening a named mmap by name can create a fake source.
-    k = c.WinDLL("kernel32", use_last_error=True)
-    k.OpenFileMappingW.argtypes = (U, c.c_int, c.c_wchar_p)
-    k.OpenFileMappingW.restype = P
-    k.MapViewOfFile.argtypes = (P, U, U, U, c.c_size_t)
-    k.MapViewOfFile.restype = P
-    k.UnmapViewOfFile.argtypes = (P,)
-    k.CloseHandle.argtypes = (P,)
-    mapping = k.OpenFileMappingW(4, 0, "CoreTempMappingObjectEx")
-    if not mapping:
-        return None
-    try:
-        view = k.MapViewOfFile(mapping, 4, 0, 0, 2686)
-        if not view:
-            return None
-        try:
-            data = c.string_at(view, 2686)
-        finally:
-            k.UnmapViewOfFile(view)
-    finally:
-        k.CloseHandle(mapping)
-    n, count = struct.unpack_from("<II", data, 1536)
-    if not 1 <= n <= 256 or count != 1:
-        return None
-    maximum = struct.unpack_from("<I", data, 1024)[0]
-    readings = []
-    for t in struct.unpack_from(f"<{n}f", data, 1544):
-        if data[2684]:
-            t = (t - 32) * 5 / 9
-        if data[2685]:
-            t = maximum - t
-        if 5 <= t <= 120:
-            readings.append(round(t))
-    return max(readings, default=None)
 
 
 U = c.c_uint32
@@ -118,6 +82,12 @@ class Monitor:
                     self.pdh.PdhCollectQueryData(self.query)
         except (OSError, AttributeError):
             pass
+        self.tried_nvml = False
+        self.missing_since = None
+
+    def _fallback(self):
+        # Keep standalone GPU monitoring for PCs with no sensor service.
+        self.tried_nvml = True
         try:
             nv = c.CDLL(os.path.join(os.environ["SystemRoot"], "System32", "nvml.dll"))
             if nv.nvmlInit_v2() == 0:
@@ -132,6 +102,9 @@ class Monitor:
         if self.query.value:
             self.pdh.PdhCloseQuery(self.query)
             self.query = P()
+        self._stop_nvml()
+
+    def _stop_nvml(self):
         if self.nv:
             self.nv.nvmlShutdown()
             self.nv = self.gpu = None
@@ -141,7 +114,23 @@ class Monitor:
         nxt = cpu_times()
         cpu = busy(self.prev, nxt)
         self.prev = nxt
-        gpu = watts = vram = ghz = None
+        rows = sensors.snapshot().values()
+        cpu_temp = sensors.cpu_temperature(rows)
+        values = sensors.graphics(rows)
+        gpu_temp, gpu = values["gpu_temp"], values["gpu"]
+        watts, vram = values["watts"], values["vram"]
+        self.vram_total = values["vram_total"]
+        ghz = None
+        if rows or sensors.service_online():
+            self._stop_nvml()
+            self.tried_nvml = False
+            self.missing_since = None
+        elif not self.tried_nvml:
+            now = time.monotonic()
+            if self.missing_since is None:
+                self.missing_since = now
+            if now - self.missing_since >= 5:
+                self._fallback()
         if self.gpu:
             util = Util()
             m = Memory()
@@ -165,8 +154,7 @@ class Monitor:
                 if 0 < value < 9:
                     ghz = value
 
-        gpu_temp = None
-        if self.gpu:
+        if self.gpu and gpu_temp is None:
             t = U()
             if self.nv.nvmlDeviceGetTemperature(self.gpu, 0, c.byref(t)) == 0:
                 gpu_temp = number(t.value, 1, 124)
@@ -177,7 +165,7 @@ class Monitor:
             ram=ram_used(),
             watts=watts,
             vram=vram,
-            cpu_temp=core_temp(),
+            cpu_temp=cpu_temp,
             gpu_temp=gpu_temp,
         )
 

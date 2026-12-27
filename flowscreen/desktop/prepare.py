@@ -20,7 +20,42 @@ SOURCE = Path(__file__).parent
 NATIVE = SOURCE / "native"
 
 
+def music_refs():
+    root = Path(os.environ["SystemRoot"])
+    fx = root / "Microsoft.NET/Framework64/v4.0.30319"
+    gac = root / "Microsoft.NET/assembly/GAC_MSIL"
+    refs = [
+        root / "System32/WinMetadata" / ("Windows." + name + ".winmd")
+        for name in ("Foundation", "Media", "Storage", "System")
+    ]
+    for name in ("System.Runtime", "System.Runtime.InteropServices.WindowsRuntime"):
+        refs.append(next((gac / name).glob("v4.0_*/" + name + ".dll")))
+    return fx, refs
+
+
+def build_music(folder):
+    fx, refs = music_refs()
+    subprocess.run(
+        [
+            str(fx / "csc.exe"),
+            "/nologo",
+            "/unsafe",
+            "/optimize+",
+            "/platform:x64",
+            "/codepage:65001",
+            "/r:System.Web.Extensions.dll",
+            *("/r:" + str(path) for path in refs),
+            "/out:" + str(folder / "FlowMusic.exe"),
+            str(NATIVE / "FlowMusic.cs"),
+            str(NATIVE / "MediaSessions.cs"),
+            str(NATIVE / "Loopback.cs"),
+        ],
+        check=True,
+    )
+
+
 def build(folder):
+    build_music(folder)
     compiler = (
         Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
     )
@@ -80,7 +115,12 @@ def prepare(sdk, *, binaries=None):
         if binaries is None:
             build(temp)
         else:
-            for name in ("Flow480.exe", "FlowArrowsV2.exe", "Flow480Navigation.exe"):
+            for name in (
+                "Flow480.exe",
+                "FlowArrowsV2.exe",
+                "Flow480Navigation.exe",
+                "FlowMusic.exe",
+            ):
                 shutil.copyfile(binaries / name, temp / name)
         cache = HOST / "ribbon480.bin"
         stamp = HOST / "ribbon.sha256"
@@ -95,6 +135,7 @@ def prepare(sdk, *, binaries=None):
             os.replace(temp / cache.name, cache)
             atomic(stamp, digest)
         os.replace(temp / "Flow480.exe", HOST / "Flow480.exe")
+        os.replace(temp / "FlowMusic.exe", HOST / "FlowMusic.exe")
         for name in ("FlowArrowsV2.exe", "Flow480Navigation.exe"):
             os.replace(temp / name, DATA / name)
     atomic(HOST / "timing.bin", timings())

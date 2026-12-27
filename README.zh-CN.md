@@ -6,7 +6,7 @@
 
 完整解压后双击 **FlowScreen.exe**，浏览器会自动打开中文控制台。无需安装 Python 或编译。第一次启动只做本机预览，无需水冷屏。右键系统托盘里的紫色图标可连接实屏、启用 Codex 或退出。
 
-Windows 完整版支持乔思伯 TX-360 的 MS9132 版本，自动选择 WinUSB 或原厂 SDK。普通扩展显示器可点击「扩展屏」进入全屏，按屏幕宽高自动排版。CPU 温度可选用 Core Temp。[查看连接和更新方法](docs/desktop.md)
+Windows 完整版支持乔思伯 TX-360 的 MS9132 版本，自动选择 WinUSB 或原厂 SDK。普通扩展显示器可点击「扩展屏」进入全屏，按屏幕宽高自动排版。内置 LibreHardwareMonitor 采集服务，支持自由摆放硬件数据。[查看连接和更新方法](docs/desktop.md)
 
 从一个 480 × 480 水冷屏项目中提取的独立版本。可以用浏览器预览性能曲线、动态光带和 AI 活动页，切换圆环、刻度环或横条，并调整配色。不同形状的屏幕会重新排列内容。
 
@@ -48,7 +48,7 @@ python -m flowscreen --source none --codex "$HOME/.codex" --theme activity
 python -m flowscreen export --profile landscape --source windows --out local/panel.png
 ```
 
-Windows 模式直接获取 CPU 占用率和内存数据。GPU 数据来自 NVIDIA 驱动中的 NVML，CPU 温度取自已运行的 Core Temp 共享内存。程序不会安装驱动，缺少读数会显示双横线。其他系统可安装 `python -m pip install ".[system]"` 后使用 `--source system` 获取 CPU 占用率和内存。
+Windows 模式直接获取 CPU 占用率和内存数据。CPU、GPU 温度来自可选的 FlowScreen Sensors 服务，NVIDIA 显卡还可使用 NVML。程序不会安装驱动，缺少读数会显示双横线。其他系统可安装 `python -m pip install ".[system]"` 后使用 `--source system` 获取 CPU 占用率和内存。
 
 Codex 数据源需要显式开启。它以只读方式检查本地数据库和会话事件，仅把汇总数字交给界面。统计范围为最近更新账号的近期任务，最多检查 16 条会话，记录格式变化或超长任务可能造成漏计。周额度取最近一次未过期的记录，可能存在延迟。
 

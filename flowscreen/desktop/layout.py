@@ -9,7 +9,8 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps
 
-from . import liveface, wallpaper
+from .. import sensors
+from . import liveface, music, music_art, wallpaper
 from .appearance import INK, OPTIONS
 from .config import HOST
 
@@ -44,7 +45,7 @@ def preset(page, style, kind="current", video=None, fit="cover"):
             clear=False,
             **({"native": True} if key == "multi" else {}),
         )
-    show = not plain and not multi
+    show = not plain and not multi and page != "music"
     add(
         "clock",
         show,
@@ -85,6 +86,19 @@ def preset(page, style, kind="current", video=None, fit="cover"):
                 size=max(20, round(obj["size"] * options["size"] / 100)),
             )
         layers["date"]["on"] = False
+    for name, (x, y, width, look) in music_art.LAYERS.items():
+        extra = (
+            {}
+            if name in ("disc", "aura")
+            else {
+                "ink": "auto"
+                if name in ("spectrum", "songProgress", "songTime")
+                else "white"
+            }
+        )
+        if name == "lyrics":
+            extra.update(scale=100, offset=0, shade=0)
+        add(name, page == "music", x, y, width, look=look, **extra)
     return dict(
         enabled=True,
         source=page if media else "",
@@ -96,7 +110,20 @@ def preset(page, style, kind="current", video=None, fit="cover"):
         zoom=options.get("zoom", 100),
         layers=layers,
         order=list(layers),
+        **({"musicAlt": music_art.alternate(True)} if page == "music" else {}),
     )
+
+
+def editor_defaults(page, style, spec):
+    """Use the same geometry as the renderer, including the no-lyrics page."""
+    if not spec:
+        return None
+    full = bool(spec["source"] and spec["height"] == 100)
+    defaults = preset(page, style, "full" if full else "current")
+    if page == "music" and not spec["layers"]["lyrics"]["on"]:
+        for name, pos in defaults["musicAlt"].items():
+            defaults["layers"][name].update(pos)
+    return {k: defaults[k] for k in (*FRAME, "fit", "layers")}
 
 
 def validate(page, spec, sources):
@@ -114,6 +141,8 @@ def validate(page, spec, sources):
             ):
                 raise ValueError("布局参数无效")
 
+    if page == "music" and isinstance(spec, dict) and "musicAlt" not in spec:
+        spec = dict(spec, musicAlt={})
     if isinstance(spec, dict) and "background" not in spec:
         # Old height was a percentage of frame width, not screen height.
         try:
@@ -131,6 +160,67 @@ def validate(page, spec, sources):
     check(spec, template, FRAME, {"fit": ("cover", "contain")})
     if not re.fullmatch(r"#[0-9a-fA-F]{6}", spec["background"]):
         raise ValueError("背景颜色无效")
+    # Upgrade older saved pages without changing layer positions or visibility.
+    if page != "music" and not music_art.LAYERS.keys() & spec["layers"].keys():
+        spec = dict(
+            spec,
+            layers={
+                **spec["layers"],
+                **{k: template["layers"][k] for k in music_art.LAYERS},
+            },
+            order=[*spec["order"], *music_art.LAYERS],
+        )
+    if "lyrics" not in spec["layers"]:
+        # Only reflow the stock music page. Never cover a hand-positioned component.
+        stock = page == "music" and spec["order"] == template["order"][:-1]
+        if stock:
+            for name, layer in template["layers"].items():
+                if name == "lyrics":
+                    continue
+                expected = layer.copy()
+                if name in music_art.ORIGINAL:
+                    x, y, width, look = music_art.ORIGINAL[name]
+                    expected.update(x=x, y=y, size=width, look=look)
+                if spec["layers"].get(name) != expected:
+                    stock = False
+                    break
+        if stock:
+            spec = dict(spec, layers=template["layers"], order=template["order"])
+        else:
+            spec = dict(
+                spec,
+                layers={
+                    **spec["layers"],
+                    "lyrics": dict(template["layers"]["lyrics"], on=False),
+                },
+                order=[*spec["order"], "lyrics"],
+            )
+    if page == "music" and not spec["enabled"]:
+        raise ValueError("音乐页需要启用自由布局")
+    for key, item in spec["layers"].items():
+        if key in template["layers"]:
+            continue
+        if (
+            len(template["order"]) >= len(CARDS) + 5 + len(music_art.LAYERS) + 32
+            or not isinstance(key, str)
+            or not re.fullmatch(r"sensor_[0-9a-f]{16}", key)
+            or not isinstance(item, dict)
+        ):
+            raise ValueError("传感器图层无效，每页最多 32 个")
+        template["layers"][key] = dict(
+            on=True,
+            x=50,
+            y=50,
+            size=38,
+            opacity=100,
+            id="",
+            label="",
+            ink="white",
+            shade=60,
+            look="stack",
+            digits="auto",
+        )
+        template["order"].append(key)
     if not all(isinstance(k, str) for k in spec["order"]) or sorted(
         spec["order"]
     ) != sorted(template["order"]):
@@ -150,6 +240,12 @@ def validate(page, spec, sources):
             choices.update(
                 look=("badge", *OPTIONS["dial"]), ink=liveface.FIELDS["digits"]
             )
+        if key in music_art.LAYERS:
+            choices.update(look=music_art.LOOKS[key], ink=(*OPTIONS["ink"], "auto"))
+        if key.startswith("sensor_"):
+            choices.update(
+                look=("stack", "line", "value"), digits=("auto", "0", "1", "2", "3")
+            )
         check(
             item,
             template["layers"][key],
@@ -157,13 +253,31 @@ def validate(page, spec, sources):
                 RANGES,
                 size=(2, 100) if key == "media" else RANGES["size"],
                 shade=(0, 100),
+                scale=(70, 145),
+                offset=(-10000, 10000),
             ),
             choices,
         )
+        if key.startswith("sensor_") and (
+            not re.fullmatch(r"[0-9a-f]{24}", item["id"])
+            or not 1 <= len(item["label"]) <= 32
+            or not item["label"].isprintable()
+            or not item["label"].strip()
+        ):
+            raise ValueError("请填写 1 到 32 个可打印字符作为名称")
     if (spec["source"] or spec["layers"]["media"]["on"]) and spec[
         "source"
     ] not in sources:
         raise ValueError("请从页面库选择可用的图片、视频或场景")
+    if page == "music":
+        if not spec["musicAlt"]:
+            spec = dict(
+                spec, musicAlt=music_art.alternate(spec["layers"]["lyrics"]["on"])
+            )
+        expected = template["musicAlt"]
+        check(spec["musicAlt"], expected, {}, {})
+        for key, position in spec["musicAlt"].items():
+            check(position, expected[key], RANGES, {"look": music_art.LOOKS[key]})
     return spec
 
 
@@ -176,7 +290,8 @@ def animated(spec):
     return bool(
         spec
         and (
-            spec["layers"]["glass"]["on"]
+            any(spec["layers"].get(k, {}).get("on") for k in music_art.LAYERS)
+            or spec["layers"]["glass"]["on"]
             or (spec["layers"]["media"]["on"] and spec["source"].startswith("v"))
         )
     )
@@ -332,8 +447,75 @@ def resize(pic, width):
     )
 
 
-def compose(spec, media, card, stamp, temps, size=(480, 480)):
+def sensor_text(row, digits):
+    if not row or row["value"] is None:
+        return "--"
+    v = row["value"]
+    precision = (
+        int(digits)
+        if digits != "auto"
+        else (
+            0
+            if row["kind"] in ("Clock", "Fan") or abs(v) >= 100
+            else 2
+            if abs(v) < 10
+            else 1
+        )
+    )
+    num = f"{v:.{precision}f}"
+    if digits == "auto" and "." in num:
+        num = num.rstrip("0").rstrip(".")
+    unit = row["unit"]
+    return num + ("" if unit in ("", "%", "°C") else " ") + unit
+
+
+@lru_cache(64)
+def sensor_font(n):
+    try:
+        return ImageFont.truetype("msyhbd.ttc", n)
+    except OSError:
+        return ImageFont.truetype("arialbd.ttf", n)
+
+
+@lru_cache(64)
+def sensor_badge(label, text, look, ink, shade, width):
+    pic = Image.new("RGBA", (500, 200))
+    draw = ImageDraw.Draw(pic)
+    if shade:
+        draw.rounded_rectangle(
+            (0, 0, 499, 199), radius=39, fill=(8, 14, 24, round(2.55 * shade))
+        )
+
+    def line(content, y, height):
+        font = sensor_font(height)
+        n = font.getlength(content)
+        if n > 452:
+            font = sensor_font(max(10, int(height * 452 / n)))
+        left, top, right, bottom = draw.textbbox((0, 0), content, font=font)
+        draw.text(
+            ((500 - left - right) / 2, y - (bottom + top) / 2),
+            content,
+            fill=INK[ink],
+            font=font,
+            stroke_width=2,
+            stroke_fill="#10182a",
+        )
+
+    if look == "stack":
+        line(label, 48, 51)
+        line(text, 133, 90)
+    else:
+        line(text if look == "value" else label + "  " + text, 100, 116)
+    return resize(pic, width)
+
+
+def compose(
+    spec, media, card, stamp, temps, size=(480, 480), *, lyric_options=(False, 0)
+):
     out = Image.new("RGB", size, spec.get("background", "#000000"))
+    readings = None
+    track = None
+    now = time.monotonic()
     for key in spec["order"]:
         item = spec["layers"][key]
         if not item["on"]:
@@ -353,6 +535,30 @@ def compose(spec, media, card, stamp, temps, size=(480, 480)):
                     tuple(round(n * item["size"] / 100) for n in size),
                     centering=(spec["panX"] / 100, spec["panY"] / 100),
                 )
+        elif key in music_art.LAYERS:
+            if track is None:
+                track = music.reader.get(
+                    2 if spec["layers"].get("spectrum", {}).get("on") else 1
+                )
+            cover = spec["layers"]["disc"]
+            pic = music_art.draw(
+                key,
+                item,
+                track,
+                now,
+                width,
+                size,
+                lyric_options,
+                cover_style=cover["look"] if cover["on"] else None,
+            )
+        elif key.startswith("sensor_"):
+            if readings is None:
+                readings = sensors.snapshot()
+            row = sensors.widget(item["id"], readings)
+            text = sensor_text(row, item["digits"])
+            pic = sensor_badge(
+                item["label"], text, item["look"], item["ink"], item["shade"], width
+            )
         elif key in CARDS:
             pic = resize(ribbon() if key == "glass" else card(key), width)
             if item["clear"]:

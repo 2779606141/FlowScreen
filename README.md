@@ -46,7 +46,7 @@ A profile describes geometry. Identical resolutions do not guarantee identical U
 ### Real data
 
 ```sh
-# Windows CPU load and memory. NVIDIA sensors and Core Temp are optional.
+# Windows CPU load and memory. NVML and FlowScreen Sensors are optional.
 python -m flowscreen --source windows
 
 # CPU load and memory via optional psutil
@@ -60,7 +60,7 @@ python -m flowscreen --source json --metrics examples/metrics.json --profile rou
 python -m flowscreen --source none --codex ~/.codex --theme activity
 ```
 
-The Windows reader uses Windows counters, NVIDIA NVML device 0 and the hottest valid Core Temp reading from an existing single-package mapping. No driver is installed. Missing values display as `--`. The performance chart stores 61 samples in memory and samples at most about once per second while frames are requested. Extra animation frames do not advance it.
+The Windows reader uses Windows counters, NVIDIA NVML device 0 and a read-only snapshot from the optional bundled FlowScreen Sensors service. No driver is installed. Missing values display as `--`. The performance chart stores 61 samples in memory and samples at most about once per second while frames are requested. Extra animation frames do not advance it.
 
 The portable Codex reader opens the local state database read-only and parses session events. It outputs counts of running and waiting tasks plus the last unexpired weekly allowance. It samples up to 16 recent threads for the most recently updated account. Internal file formats can change. A bounded initial read may miss older events. Windows Desktop has a separate opt-in mode that can show conversation text. Do not expose either studio via a network proxy.
 

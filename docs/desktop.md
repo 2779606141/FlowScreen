@@ -9,7 +9,17 @@ Desktop 把原有 Flow480 的控制台、六页渲染器、键盘助手和原生
 1. 下载 [FlowScreen-Windows-x64.zip](https://github.com/2779606141/FlowScreen/releases/latest/download/FlowScreen-Windows-x64.zip)，选择「全部解压」，保留 `runtime` 文件夹和主程序的相对位置。GitHub 自动生成的 Source code 压缩包只含源码。
 2. 双击 **FlowScreen.exe**。默认浏览器会打开本机预览，端口由系统分配。第一次运行不会占用 USB、注册全局快捷键或读取会话。需要 Windows x64、.NET Framework 4.x 和 Windows 中文字体。此版本未做代码签名，可在[发布页](https://github.com/2779606141/FlowScreen/releases/latest)核对 SHA-256。
 3. 在右下角托盘（可能在折叠菜单里）右键紫色图标。要连接上述型号，请先退出其他控制程序再选「自动识别 USB 屏幕」。WinUSB 模式无需原厂 DLL，使用原厂驱动时程序会查找并校验 DLL。控制台出现「WinUSB」或「MSDisplay」后可用右 Ctrl + ← / → 切页。选择「断开实屏，切回预览」取消下次自动连接。
-4. 如需显示真实 AI 内容，选择「启用 Codex 会话读取」。任务标题和回答摘要可能被旁人看到，随时可从同一菜单停用。CPU 温度由用户另行运行的 Core Temp 提供，NVIDIA 指标依赖 NVML。
+4. 如需显示真实 AI 内容，选择「启用 Codex 会话读取」。任务标题和回答摘要可能被旁人看到，随时可从同一菜单停用。硬件传感器与会话读取相互独立。
+5. 右键 FlowScreen 托盘图标 → 硬件传感器 → 安装或修复采集服务。Windows 会要求管理员确认。也可直接运行随包的 FlowScreenSensorSetup.exe。服务使用随包的 LibreHardwareMonitorLib 0.9.7-pre769，无需运行其他监控软件。CPU 等底层数据可能需要另行安装 [PawnIO](https://pawnio.eu/)，本程序不会安装或卸载驱动。
+6. 选页面 → 编辑布局 → 添加传感器。按设备分组显示常用指标，支持搜索和多选。优先展示显存较大的显卡。网速复用采集服务的实时读数，按上传与下载的合计速度选择实体以太网或 Wi-Fi 网卡。另一张网卡连续领先 2 秒后切换，两项始终来自同一张卡。并列或空闲时保留当前选择，当前卡消失时直接选可用网卡。没有有效读数时显示 --。逐核心数据、虚拟内存、未标明用途的风扇接口等不再列出，已添加的非网速组件仍按原传感器读取。拖动改位置，滚轮调大小，右侧可改名、设小数位、样式、颜色、底色和透明度。每页最多 32 项。点「保存」保留布局。缺少数据时显示 --，主板风扇显示 0 时请核实插座和驱动支持。
+
+从旧版升级后，请在托盘菜单里运行一次「安装或修复采集服务」以使用新版采集策略。普通页面只保持 CPU 和显卡采集，显卡温度、功耗、占用率和显存来自同一个设备。采集服务存在时主程序不再单独初始化 NVML。没有安装服务时仍支持单独读取 NVIDIA 显卡。
+
+打开传感器列表时会临时开启内存、硬盘、网络和主板检测，部分选项可能需要几秒才出现。关闭列表后约 6 秒，采集服务会关闭当前组件不需要的额外设备。旧版保存的特殊读数会按需触发兼容模式。界面只列常用项，底层硬件库可能一次读取同一设备的多个值。
+
+0.18.1 更新了采集服务。请使用新版的「安装或修复采集服务」完成更新，主程序无需重启。服务在首次发布读数、额外硬件检测结束或关闭硬件后，会请求 Windows 缩减服务自身的工作集。两次请求至少间隔 15 秒。采样期间只在托管堆增长达到阈值时尝试回收短期对象。系统可能根据需要将页面重新调入，任务管理器中的驻留内存和私有提交量会不同。
+
+FlowScreenSensors 以 LocalSystem 自动启动，收到本机请求后约每秒采样一次，停止请求约 15 秒后关闭硬件。仅向交互登录的本机用户提供只读硬件快照，不提供调速指令。卸载时先在托盘的硬件传感器菜单选择卸载采集服务，或运行 FlowScreenSensorSetup.exe remove，再删除便携目录。
 5. 关闭网页后后台继续运行。要停止控制台和屏幕刷新，点击右上角「退出程序」并确认，或从系统托盘退出。下次双击即可重新启动。更新前先退出，解压新版到新目录再启动。便携包的预览和实屏共用 `%LOCALAPPDATA%\FlowScreen\Standalone` 下的配置和素材，独立于源码版。程序不会安装驱动、创建自启任务或自动申请管理员权限。
 
 如果希望登录后静默启动，把指向 `FlowScreen.exe` 的快捷方式放入 `shell:startup`，在「目标」中路径的结束引号后追加一个空格和 `--background`。再次双击不带参数的程序可打开控制台。另建带 `--exit` 的快捷方式可正常退出。迁移时请先停用旧控制器的启动项，保留需要的传感器和游戏按键助手。
@@ -119,7 +129,7 @@ The portable WinUSB path combines rendering with the control server and sends fr
 
 普通扩展屏可用主界面「扩展屏」，把弹窗移到目标显示器后点击「全屏显示」。画面跟随当前页。系统缩放和浏览器窗口大小决定输出尺寸，渲染长边上限 2048 像素，短边至少 120 像素，支持 6:1 以内。AI 多任务保持方形等比显示，仪表重新排列，视频铺满时按比例取景。编辑布局按相对坐标重新锚定，编辑器仍使用 480 方形基准。按 Esc 停止该窗口输出。显示内容可能包含本地 AI 会话。在没有活动扩展屏窗口时不启动额外渲染。
 
-For WinUSB, run the prepare command below without --sdk. For the vendor branch see [SDK requirements](adapters.md). No vendor DLL, driver, Core Temp installer or elevated executable is bundled.
+For WinUSB, run the prepare command below without --sdk. For the vendor branch see [SDK requirements](adapters.md). No vendor DLL or driver is bundled. The optional sensor service has a separate installer.
 
 ```powershell
 python -m flowscreen.desktop prepare --sdk "C:\path\to\MSDISPLAYSDKWRRAPER.dll"
@@ -135,7 +145,7 @@ Prepare compiles the included C# sources and expands 150 glass frames under your
 - **Auto-start**. With the project extracted and the package installed, run the reviewed script `flowscreen/desktop/native/Enable-Startup.ps1` with `-Pythonw` pointing to the installed environment's pythonw.exe. Remove the FlowScreen Desktop shortcut in the Windows Startup folder to undo. Disable any competing vendor startup separately.
 - **Keyboard**. Normal use needs no elevation. For games running above desktop integrity, optionally review and run `flowscreen/desktop/native/Install-GameKeys.ps1` from an administrator PowerShell as the same user. It builds a fixed helper in Program Files and creates the Flow480 Navigation login task. It forwards page direction and heartbeat messages only. Restart Desktop with pythonw.exe. Some games still block shortcuts. Remove that task and helper only if you installed them for this purpose. Existing installations are left alone.
 - **Power**. Windows monitor-off pauses rendering and sending. An existing manual-reset event named `Local\Flow480.PanelDark.v1` takes priority when present. The external service owns physical backlight, DDC and RGB control. Desktop does not install that service or send generic backlight commands. Performance history restarts when the renderer is stopped.
-- **Sensors**. NVIDIA NVML and Core Temp are optional. Configure Core Temp separately for login if CPU temperature is needed. Missing readings remain unavailable. No temperature driver, pump or fan control is installed.
+- **Sensors**. NVML and the bundled LibreHardwareMonitor service are optional. Use the tray sensor menu to install or remove the service. Low-level readings may require PawnIO. Missing readings remain unavailable. No temperature driver, pump or fan control is installed.
 
 ## Assets
 
@@ -144,3 +154,25 @@ The reusable numeric fonts ClockElectro and FlowReadout are renamed subsets deri
 ## Building a Windows release
 
 From a reviewed Git checkout on Windows x64 with Git, Python 3.10+, Pillow and the .NET Framework 4.x compiler, run `python packaging/windows/build.py`. The builder verifies pinned Python embeddable and Pillow downloads, compiles the launcher and helpers, then tests the extracted ZIP with a temporary profile, a restricted PATH and no USB. It writes the ZIP and SHA-256 file to `dist`. Keep these binaries in GitHub Releases. Use the same asset name for future versions so the download links stay valid.
+
+
+## 音乐律动
+
+在页面库点「音乐律动」预览，再点「编辑布局」。点击「唱片封面」可以选择旋转黑胶、圆形、圆角或方形封面。点「播放进度」可切换沿封面轮廓、横向或竖向。轮廓会跟随封面形状。默认轮廓随封面移动和缩放，单独调整轮廓后可独立摆放。长歌名和歌手默认滚动。其他页面也可在「编辑布局 → 添加组件 → 音乐组件」单独加入任一图层。点击「恢复默认布局」会恢复预设，可撤销。
+
+「播放音乐时自动切页」默认关闭，和快捷键轮换分开。开启后，识别到音乐会自动切到音乐页，暂停或停止 4 秒后回到原页面。手动切走后，本次连续播放不会再抢回页面。关闭开关会结束自动切入并立即返回，手动选择的页面保留。
+
+在音乐页右侧切换「歌词版」和「唱片版 · 无歌词」。关闭同步歌词时改成居中的大唱片，重新打开会恢复歌词版。两版分别保存唱片、进度、歌名、歌手、频谱和播放时间的位置及大小。点眼睛可以单独开关组件，其他组件保持原位。歌词匹配失败时保留所选排版。
+
+数据来自 Windows 媒体会话（GSMTC）。优先跟随正在播放的 QQ 音乐或网易云音乐，两个都在播放时优先采用 Windows 当前选中的音乐会话。如果两者都没有在播放，就使用系统当前会话。有些播放器不提供时长、封面或音乐类型。显式标为视频的会话不触发切页，类型不明时只识别部分常用音乐应用。手动切到音乐页仍可看当前会话。实时频谱通过 WASAPI 分析默认多媒体输出的混音，其他应用声音也会计入。无输出或无法读取时频谱会回落。程序不录麦克风，不把声音或歌曲信息写入配置。Windows 便携版在开启自动切页时由托盘程序检查播放状态。离开音乐页且其他页面也没有显示音乐组件时，音乐辅助进程会在几秒内退出，并清理封面、频谱和歌词的内存缓存。本地 LRC 与磁盘匹配缓存保留。
+
+
+## 同步歌词
+
+在「音乐律动」选「同步歌词」，或在其他页面选「编辑布局 → 添加组件 → 同步歌词」。图层可拖动、滚轮缩放，可选单行、三行或五行，字号、底色和透明度可独立调整。同步微调每步 0.1 秒，向右让歌词提前，向左让歌词延后。时间跟随播放器提供的位置，暂停时停止，跳转时重新定位。播放器必须提供曲目和有效时间轴。
+
+「导入 LRC」将带时间戳的 UTF-8、UTF-16 或 GB18030 歌词关联到当前歌曲，文件上限 512 KB。支持同一句多个时间戳和 offset。请为每首歌导入对应版本，重新导入会替换该曲的本地歌词。歌词文件保存在本机配置目录的 lyrics 文件夹中。
+
+新安装默认关闭联网。显示歌词图层时，先读对应的本地 LRC 和已验证的本地缓存。开启「联网匹配歌词」后默认跟随播放器。QQ 音乐先查本平台，再查 [LRCLIB](https://lrclib.net/docs)。勾选「允许使用网易云音乐」后，网易云播放时先查网易云、再查 LRCLIB，其他播放器可用网易云兜底。未识别的音乐会话默认从 LRCLIB 开始。「歌词优先」可以手动指定首选歌词服务，不会控制播放器。只向对应服务查询歌名、歌手及匹配出的曲目编号，专辑和时长在本机比对。服务可以看到请求 IP。程序不上传音频、账号或播放列表。QQ 音乐和网易云音乐的在线接口可能变化，不需要登录，不打开受保护的歌词缓存。
+
+匹配时统一简繁体、全半角和歌手分隔符，保留现场、伴奏和混音等版本信息。无法确定唯一版本时，水冷屏上的歌词区域保持透明，不弹选择框。可在控制台的「同步歌词」查看来源或未显示的原因。点「重试」可跳过本次缓存，重新查询。自动匹配成功的歌词保存在本机配置目录下的 lyrics/matched，最多 256 首，超过 30 天不复用。手动导入的歌词独立保存。

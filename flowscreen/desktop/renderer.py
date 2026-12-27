@@ -63,7 +63,7 @@ def fit_screen(pic, key, size):
 
 
 class SharedMonitor:
-    """One Windows counter set and NVML context for USB, preview and HDMI readers."""
+    """One Windows counter set and hardware snapshot for USB, preview and HDMI readers."""
 
     lock = threading.Lock()
     readers = 0
@@ -225,11 +225,25 @@ class Renderer:
                     self.count = count
                 return image
 
+            lyric_options = (
+                cfg.get("lyricOnline") is True,
+                cfg.get("lyricRevision", 0),
+                cfg.get("lyricNetease") is True,
+                cfg.get("lyricPriority", "auto"),
+            )
             if target:
                 self.adapted = layout.compose(
-                    spec, media, card, snap.stamp, temperatures, target
+                    spec,
+                    media,
+                    card,
+                    snap.stamp,
+                    temperatures,
+                    target,
+                    lyric_options=lyric_options,
                 )
-            return layout.compose(spec, media, card, snap.stamp, temperatures)
+            return layout.compose(
+                spec, media, card, snap.stamp, temperatures, lyric_options=lyric_options
+            )
         if key == "multi":
             return self.card(key, cfg, snap)
         strip = (
