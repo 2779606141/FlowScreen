@@ -1,0 +1,5 @@
+{
+  "name": "flowscreen-ui-checks",
+  "private": true,
+  "devDependencies": {"playwright": "^1.51.1"}
+}

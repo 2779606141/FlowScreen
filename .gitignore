@@ -26,3 +26,4 @@ stop.flag
 .vscode/
 .idea/
 .ruff_cache/
+node_modules/

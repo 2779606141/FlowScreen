@@ -72,6 +72,29 @@ def icon(path):
     im.save(path, sizes=[(n, n) for n in (16, 24, 32, 48, 64, 128, 256)])
 
 
+def check_checkout():
+    """Do not silently ship a half-tracked controller or a local source edit."""
+    changed = subprocess.check_output(
+        [
+            "git",
+            "status",
+            "--porcelain",
+            "--untracked-files=all",
+            "--",
+            "flowscreen",
+            "packaging/windows",
+            "pyproject.toml",
+            "LICENSE",
+        ],
+        cwd=ROOT,
+    ).decode()
+    if changed:
+        raise SystemExit(
+            "Build from a clean Git worktree. Commit or isolate these changes first:\n"
+            + changed
+        )
+
+
 def assemble(folder, cache):
     sys.path.insert(0, str(ROOT))
     from flowscreen.desktop.prepare import build, music_refs
@@ -171,6 +194,7 @@ def main():
     cli.add_argument("--cache", type=Path, default=ROOT / "build/downloads")
     cli.add_argument("--out", type=Path, default=ROOT / "dist")
     args = cli.parse_args()
+    check_checkout()
     args.cache.mkdir(parents=True, exist_ok=True)
     args.out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as temp:
