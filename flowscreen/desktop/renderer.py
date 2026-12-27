@@ -9,7 +9,7 @@ from PIL import Image, ImageOps
 
 from ..core import Sampler
 from ..windows import Monitor
-from . import layout, liveface, multitask, panel, wallpaper
+from . import cards, layout, liveface, multitask, panel, wallpaper
 from .config import CODEX
 from .status import State
 
@@ -280,10 +280,15 @@ class Renderer:
                     current = (0, "暂时无法读取", "", 0, 0, None, None)
             elif not self.demo:
                 current = (0, "未启用 Codex 数据", "", 0, 0, None, None)
-        panel.vram_limit = getattr(self.source, "vram_total", None)
         data = tuple(v.get(k) for k in ("cpu", "gpu", "ghz", "ram", "watts", "vram"))
         strip = (
-            panel.render(key, data, snap.history, current)
+            cards.render(
+                key,
+                data,
+                snap.history,
+                current,
+                vram_limit=getattr(self.source, "vram_total", None),
+            )
             .crop((0, 144, 480, 336))
             .convert("RGB")
         )
