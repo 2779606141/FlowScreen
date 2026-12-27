@@ -23,7 +23,7 @@ from .performance import display
 from .screen import card
 
 simulator = None
-standalone = False
+request_exit = None
 
 
 def sleeping():
@@ -326,7 +326,7 @@ class Controller:
                 mode=self.mode,
                 demo=not CODEX and simulator is not None,
                 edition="FlowScreen Desktop",
-                standalone=standalone,
+                standalone=request_exit is not None,
                 online=("simulator" if simulator else "Flow480")
                 if ack is not None
                 else self.online,
@@ -585,7 +585,14 @@ def serve(ctrl, port=PORT):
                 n = int(self.headers.get("Content-Length", 0))
                 if n < 1 or n > 11500000:
                     raise ValueError("图片不能超过 8 MB")
-                self.send(ctrl.apply(json.loads(self.rfile.read(n))))
+                command = json.loads(self.rfile.read(n))
+                if command == {"action": "exit"}:
+                    if request_exit is None or self.headers.get("Origin") != "http://" + host:
+                        return self.send({}, status=403)
+                    self.send({"exiting": True})
+                    request_exit()
+                    return
+                self.send(ctrl.apply(command))
             except ValueError as e:
                 self.send({"error": str(e)}, status=400)
             except Exception as e:

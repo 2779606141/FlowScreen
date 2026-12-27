@@ -18,6 +18,7 @@ sealed class Launcher : IDisposable {
     readonly ContextMenuStrip menu = new ContextMenuStrip();
     readonly ToolStripMenuItem device, ai;
     Process child;
+    volatile bool exitRequested;
     string url;
     string Saved { get { return Path.Combine(home, "device.path"); } }
     bool Linked { get { return File.Exists(Saved); } }
@@ -60,6 +61,7 @@ sealed class Launcher : IDisposable {
             child = new Process { StartInfo = info };
             child.ErrorDataReceived += (s,e) => { if (e.Data != null) lock(errors) errors.AppendLine(e.Data); };
             child.OutputDataReceived += (s,e) => {
+                if (e.Data == "EXIT" && s == child) exitRequested = true;
                 if (e.Data == null || (e.Data.StartsWith("READY ") && Int32.TryParse(e.Data.Substring(6), out port))) {
                     try { done.Set(); } catch (ObjectDisposedException) {}
                 }
@@ -200,7 +202,7 @@ sealed class Launcher : IDisposable {
                     app.Switch(app.Linked ? File.ReadAllText(app.Saved) : null, background);
                     app.tray.Visible = true;
                     timer.Tick += delegate {
-                        if (quit.WaitOne(0)) {
+                        if (app.exitRequested || quit.WaitOne(0)) {
                             timer.Stop();
                             Application.Exit();
                         } else if (app.child != null && app.child.HasExited) {

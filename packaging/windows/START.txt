@@ -3,6 +3,7 @@ FlowScreen Desktop  |  Windows x64
 1. 完整解压 ZIP。双击 FlowScreen.exe，本机浏览器会打开控制台。
 2. 右键系统托盘的紫色 FlowScreen 图标，可以连接水冷屏、开启 Codex 或退出。
    再次双击程序也能打开控制台。关闭网页不影响后台运行。
+   要停止后台程序，点击控制台右上角的「退出程序」，再点「确认退出」。
 3. 第一次使用是预览模式，不接管 USB，不启用快捷键，不读取 Codex。
    预览设置和图片会带到实屏。配置保存在 %LOCALAPPDATA%\FlowScreen\Standalone。
 4. 实屏仅适配乔思伯 TX-360 的特定 480 × 480 MSDisplay 版本。

@@ -1,6 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const paths={
+ power:'M12 2v10M6.3 5.6a9 9 0 1 0 11.4 0',
  library:'M4 4v16M9 4v16M14 5l5-1 3 15-5 1z',
  help:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 4.5 2.6Q12 12.5 12 14M12 17h.01',
  tune:'M3 7h5m4 0h9M3 17h10m4 0h4M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
@@ -17,12 +18,42 @@ let state,draft,token,selected,rot=false,pending=0,serial=0,drag,notifyTimer,las
 const equal=(a,b)=>Object.keys(a).every(k=>a[k]===b[k]);
 function notify(text){clearTimeout(notifyTimer);$('toast').textContent=text;$('toast').hidden=false;notifyTimer=setTimeout(()=>$('toast').hidden=true,2800)}
 function modal(title,html,action,label='知道了'){
+ $('cancelExit').hidden=action!==exitProgram;
  $('modalTitle').textContent=title;$('content').innerHTML=html;$('ok').textContent=label;$('ok').disabled=false;
  $('ok').onclick=async()=>{if(!action)return $('modal').close();$('ok').disabled=true;
  try{await action()}catch(e){$('modal').close();notify(e.message)}finally{$('ok').disabled=false}};
  $('modal').showModal();
 }
 $('close').onclick=()=>$('modal').close();
+$('cancelExit').onclick=$('close').onclick;
+$('exit').onclick=()=>modal('退出 FlowScreen？','<p>退出后，控制台和水冷屏刷新都会停止。已保存的设置和登录自启保持不变。</p><p>只想收起控制台，直接关闭浏览器标签页即可。</p>',exitProgram,'确认退出');
+let exiting=false;
+async function exitProgram(){
+ if(pending)throw Error('正在保存设置，请稍后再试');
+ exiting=true;serial++;
+ try{
+  const response=await fetch('/api/control',{method:'POST',headers:{'Content-Type':'application/json','X-Flow':token},body:JSON.stringify({action:'exit'})});
+  if(!response.ok||!(await response.json()).exiting)throw Error();
+ }catch{
+  exiting=false;throw Error('未能确认退出，请刷新页面或从托盘退出');
+ }
+ clearInterval(poll);
+ $('modal').close();$('glass').pause();
+ for(const el of document.querySelectorAll('header,main,#alert,#toast'))el.hidden=true;
+ $('stopped').hidden=false;
+ for(let i=0;i<20;i++){
+  await new Promise(resolve=>setTimeout(resolve,400));
+  try{
+   const r=await fetch('/api/state',{cache:'no-store',signal:AbortSignal.timeout(1500)});
+   if(r.ok&&(await r.json()).token===token)continue;
+  }catch{}
+  $('stopped').querySelector('h2').textContent='FlowScreen 已退出';
+  $('stopped').querySelector('p').textContent='可以关闭此标签页。双击控制台快捷方式或 FlowScreen.exe 即可重新启动。';
+  return;
+ }
+ $('stopped').querySelector('h2').textContent='程序仍在运行';
+ $('stopped').querySelector('p').textContent='请刷新页面重试，或右键托盘图标退出。';
+}
 $('help').onclick=()=>modal('使用说明','<p><b>点选即切换</b><br>点页面名称即可切到水冷屏。勾选框只控制页面是否加入右 Ctrl + ← / → 轮换。轮换中可以拖动排序。</p><p><b>单独设置外观</b><br>时间、温度和指示器按页自动保存。重置只恢复当前页。沿用外观会复制另一页的设置，之后两页仍可分开修改。</p><p><b>AI 多任务</b><br>按任务数量分别设置内容、时钟和提醒。绿点表示实屏当前布局。选择数字或预览状态只会更换网页示例，改动会自动保存，并在实屏满足对应任务数量时生效。待处理任务计入总数。点「返回实屏」继续跟随。</p><p><b>实时显示</b><br>保持独立程序和快捷键助手运行即可关闭网页。CPU 温度由后台 Core Temp 提供。AI 额度取自最近一次本机记录。</p>');
 function btn(label,cls,html,click){let b=document.createElement('button');b.title=label;b.setAttribute('aria-label',label);b.className=cls;b.innerHTML=html;b.onclick=click;return b}
 function choice(k,v,label,html,color){
@@ -344,6 +375,7 @@ function update(res){
  lastState=JSON.stringify(res);
  if(res.token)token=res.token;
  state=res;selected=res.mode;draft=state.styles[selected];
+ $('exit').hidden=!state.standalone;
  warning(state.error||(!state.temps&&!state.sleeping?'独立程序未连接，外观会保存在本机。':''));
  render()
 }
@@ -368,12 +400,12 @@ function post(body,toast){
  queue=queue.then(send,send);return queue;
 }
 async function refresh(){
- if(pending||document.hidden)return;
+ if(exiting||pending||document.hidden)return;
  const id=++serial;
  try{
   const r=await fetch('/api/state');if(!r.ok)throw Error();const obj=await r.json();
   if(id===serial){if(JSON.stringify(obj)===lastState){styles();return}update(obj)}
  }catch{if(id===serial){lastState='';warning('快捷键助手未连接，正在重连…');$('status').classList.remove('on');$('status').textContent='连接中…';$('sync').textContent='连接中…'}}
 }
-document.addEventListener('visibilitychange',()=>{video();refresh()});
-refresh();setInterval(refresh,650);
+document.addEventListener('visibilitychange',()=>{if(!exiting){video();refresh()}});
+refresh();const poll=setInterval(refresh,650);

@@ -2,7 +2,8 @@
 <html lang="zh-CN" data-build="__FLOW_BUILD__"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>FlowScreen · 水冷屏控制台</title><link rel="icon" href="/logo.svg"><link rel="stylesheet" href="/style.css?v=__FLOW_BUILD__"><script defer src="/app.js?v=__FLOW_BUILD__"></script></head>
 <body>
-<header><div class="wrap top"><img src="/logo.svg" alt="" width="36"><strong>FlowScreen</strong><span class="sub">水冷屏控制台</span><div id="status" class="spacer">连接中…</div><button class="icon" id="help" title="使用说明" aria-label="使用说明" data-i="help"></button></div></header>
+<header><div class="wrap top"><img src="/logo.svg" alt="" width="36"><strong>FlowScreen</strong><span class="sub">水冷屏控制台</span><div id="status" class="spacer">连接中…</div><button class="icon" id="help" title="使用说明" aria-label="使用说明" data-i="help"></button>
+<button id="exit" hidden title="退出 FlowScreen" aria-label="退出程序"><i data-i="power"></i><span>退出程序</span></button></div></header>
 <div id="alert" hidden></div>
 <main class="wrap">
 <section class="library pane">
@@ -52,6 +53,7 @@
 </div>
 </section>
 </main>
-<dialog id="modal"><div class="heading"><h2 id="modalTitle"></h2><button id="close" class="icon" data-i="x" aria-label="关闭"></button></div><div id="content"></div><div id="actions"><button class="primary" id="ok">知道了</button></div></dialog>
+<dialog id="modal"><div class="heading"><h2 id="modalTitle"></h2><button id="close" class="icon" data-i="x" aria-label="关闭"></button></div><div id="content"></div><div id="actions"><button id="cancelExit" hidden>取消</button><button class="primary" id="ok">知道了</button></div></dialog>
+<section id="stopped" hidden role="status"><img src="/logo.svg" width="48" alt=""><h2>正在退出 FlowScreen…</h2><p>请稍候，正在停止后台程序。</p></section>
 <div id="toast" role="status" hidden></div>
 </body></html>

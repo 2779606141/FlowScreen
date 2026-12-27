@@ -147,3 +147,12 @@ dialog::backdrop{background:#19204160;backdrop-filter:blur(4px)}
  #sceneFields{grid-column:2}.sceneChooser+.segments{grid-column:2}
 }
 @media(max-width:680px){#scenes{order:0}.library{order:1}.settings{order:0}#sceneGrid button{height:36px}}
+#exit,#cancelExit{height:34px;padding:0 12px;border:1px solid var(--line);border-radius:9px;color:#555f77;font-size:13px;flex-shrink:0}
+#exit i{display:flex}#exit svg{width:16px;height:16px}
+#exit:hover{color:#bb3746;border-color:#f4c3c9;background:#fff5f6}
+#cancelExit{height:39px;padding:0 20px;margin-right:10px}
+#cancelExit:hover{background:var(--tint)}
+#cancelExit:not([hidden])+#ok{background:#bb3746}
+#stopped{text-align:center;margin:30vh auto 0;padding:0 16px}
+#stopped h2{margin:18px 0 10px;justify-content:center}#stopped p{color:var(--mute)}
+@media(max-width:680px){#exit span{display:none}#exit{width:34px;padding:0}#status{min-width:0;overflow-wrap:anywhere}}

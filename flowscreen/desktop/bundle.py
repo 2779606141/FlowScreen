@@ -12,7 +12,8 @@ def main():
     from . import panel
     from .__main__ import preview
 
-    panel.standalone = True
+    # Only the tray launcher listens on this pipe. It owns the normal shutdown.
+    panel.request_exit = lambda: print("EXIT", flush=True)
     DATA.mkdir(parents=True, exist_ok=True)
     closed = threading.Event()
 
