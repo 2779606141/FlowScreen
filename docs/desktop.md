@@ -42,7 +42,7 @@ Use **自由布局** above the preview to edit any desktop page. Select layers i
 在「页面库 → 导入 → 视频」中点「选择视频并加入」，从 Windows 对话框选择本机文件。支持选择 MP4、M4V、MOV、MKV、AVI、WMV、WebM，能否播放取决于文件编码和已安装的 Windows 解码器，推荐 H.264 MP4。导入时检查首帧，只在本机数据目录 `local-videos` 保存路径记录和封面。请保留原文件的位置，移动后需重新导入。移除页面不删除原视频。视频按原时长静音循环播放。
 
 1. 打开「页面库 → Wallpaper Engine」，筛选本机已下载的场景或视频，按标题或订阅编号搜索。星标保存在当前浏览器。暂不支持网页和应用壁纸。
-2. **视频**。选中后可静音预览。点「加入页面库」只保存引用。播放时直读本机 MP4，取消订阅后若原文件被删除，需重新下载。
+2. **视频**。选中后可静音预览。点「加入页面库」只保存引用。首次播放时读取本机 MP4，取消订阅后若原文件被删除，需重新下载。
 3. **场景**。先启动 Steam 版 Wallpaper Engine，选中场景封面，点「转换并加入页面库」。转换时会短暂打开独立窗口并移到屏幕外，只捕获该窗口的画面。关闭网页不影响后台转换，也可在库内取消。一次转换一个场景。
 4. 添加不会切换实屏。点「切换到此页」后，拖动预览取景，滚轮或滑块缩放至 100%～200%。勾选页面即可加入快捷键轮换。时间和温度小组件独立保存，随时可切回「纯视频」。
 
@@ -52,13 +52,15 @@ Use **自由布局** above the preview to edit any desktop page. Select layers i
 
 便携版已包含窗口捕获组件。Windows x64 源码安装可使用 `python -m pip install -e ".[scenes]"`。需要 Windows 窗口捕获和 Media Foundation H.264 编码器。若系统无法捕获或壁纸被暂停，请检查系统组件和 Wallpaper Engine 播放设置，并让两个程序以相同权限运行。若场景包含声音，转换时原程序可能播放声音，生成的视频只含画面。
 
-首轮播放仍需解码原分辨率的视频。实屏播放时，程序尝试把裁好的 480 × 480 背景帧用 JPEG 压缩后暂存在内存，细节可能略有损失。整段在 120 秒以内且能放进 48 MiB 帧缓存时，首轮结束后关闭解码进程，后续循环只读小帧。时间和温度仍实时绘制。更长或超出容量的视频继续直读原文件。缓存回放中重新取景会从头读取原片，切走后释放缓存和解码器，再次进入会重新解码。48 MiB 仅限制帧缓存，首轮解码和应用本身另占内存。
+首次播放会解码原视频，并把取景后的背景帧写入本机数据目录下的 `video-cache`。默认 480 × 480，15 帧/秒，JPEG 压缩可能略损细节。完整播放一轮后关闭解码进程，切页或重启后可直接复用。时间、温度等组件仍实时绘制。重新取景或原文件发生变化后会匹配新的缓存，首次播放中途切走会丢弃未完成的部分。请保留原文件。
+
+所有视频共用 1 GiB（1024 MiB）磁盘空间，包括写入中的临时文件。控制台预览下方显示总用量。空间不够时优先淘汰最久未用的缓存。单片过大、缓存目录不可写或磁盘剩余空间过低时，继续直读原片。移除视频页面时会清理对应缓存。退出程序后也可删除 `video-cache` 目录清空缓存。原片、场景录制文件和封面另计。
 
 Use **导入 → 视频** to select a local video with the Windows file picker. Keep the original file in place. The app saves a private reference and thumbnail. Playback depends on installed Windows codecs.
 
 Open **Wallpaper Engine** in the Windows page library to play Workshop MP4s or add scenes. Run Wallpaper Engine from Steam and choose a loop length of 5–120 seconds. FlowScreen records only its named pop-out window at 1280 × 720 and 15 FPS, with a one-second crossfade. Re-recording preserves page settings and replaces the loop only after successful validation. The local video and cover in `scene-loops` are removed with the page. Original subscriptions stay untouched. Playback works without the engine and does not retain interactive behavior. The Windows x64 portable build includes the capture binding. Source users can install the `scenes` extra. Requires Windows Graphics Capture and Media Foundation H.264 support.
 
-The first pass decodes the original resolution. Clips up to 120 seconds that fit a 48 MiB frame cache can then loop from cropped 480 × 480 JPEG backgrounds in memory, with a possible small loss of detail. Widgets stay live. Larger clips keep streaming from the original. Reframing a cached loop restarts decoding. Leaving the page releases the cache and the decoder. The cache limit excludes decoder and application memory.
+The first pass decodes the source and saves cropped JPEG backgrounds (normally 480 × 480 at 15 fps) in `video-cache`. JPEG compression can slightly reduce detail. After a complete pass the decoder exits. Subsequent loops, page switches and restarts reuse the cache. Keep the original file available. Changing the crop or replacing the source selects a new cache entry. Live widgets stay independent. All videos share 1 GiB including partial files, with least-recently-used eviction. Oversized clips and disk errors fall back to direct playback. Removing a video page clears its entries. To clear everything, exit FlowScreen and delete `video-cache`. Source files, scene recordings and covers are separate.
 
 ## Preview from source · 从源码独立预览
 

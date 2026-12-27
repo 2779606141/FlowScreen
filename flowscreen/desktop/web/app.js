@@ -384,6 +384,8 @@ function render(){
   $('sync').textContent=pending?'正在保存…':state.sleeping?'亮屏后恢复播放':synced?(state.online==='simulator'?'本机预览已更新':'已发送到水冷屏'):'等待画面…';
   $('hint').textContent=(isLocal(selected)?'本地视频':'Wallpaper Engine')+' · 拖动取景 · 滚轮缩放';
   if(inLayout())$('hint').textContent=layoutHint();
+  const cache=state.videoCache;
+  if(cache)$('hint').textContent+=' · 视频缓存共 '+(cache.used/1048576).toFixed(1)+' / '+cache.limit/1048576+' MiB';
   lastId='';return
  }
  if(selected==='multi' && scenePin!==null){

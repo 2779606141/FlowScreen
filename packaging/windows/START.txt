@@ -21,7 +21,8 @@ FlowScreen Desktop  |  Windows x64
    转换场景前请启动 Steam 版 Wallpaper Engine，点「转换并加入页面库」。
    转换完成后点「切换到此页」。拖动取景、滚轮缩放，可开启时间和温度组件。
    场景可录制 5～120 秒静音循环，切换到该页后点「调整时长」即可重录。
-9. 页面库 → 导入 → 视频，选择本机视频并加入。只保存路径和封面，请保留原文件。
+9. 页面库 → 导入 → 视频，选择本机视频并加入。导入时只保存路径和封面，请保留原文件。
+   播放时自动缓存取景后的背景，全部视频共用 1 GiB。退出程序后可删除数据目录里的 video-cache 清空缓存。
    播放使用 Windows 解码器，推荐 H.264 编码的 MP4。移除页面不会删除原视频。
 
 Extract the entire ZIP and double-click FlowScreen.exe. The Chinese-language desktop

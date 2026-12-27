@@ -2,19 +2,19 @@
 
 import io
 import json
-import mmap
 import os
 import re
+import struct
 import subprocess
 import sys
 import threading
 import time
-from contextlib import closing
 from functools import lru_cache
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
+from . import videocache
 from .appearance import INK, RES, read
 from .config import DATA
 from .decoder import HEADER
@@ -332,53 +332,6 @@ def overlay(output, options, temps, stamp):
     return output
 
 
-class Loop:
-    """Bounded anonymous memory for scaled backgrounds, never sensor overlays."""
-
-    BLOCK = 1024 * 1024
-    LIMIT = 48 * BLOCK
-    MAX_SECONDS = 120
-
-    def __init__(self):
-        self.blocks = []
-        self.frames = []
-        self.used = 0
-
-    def close(self):
-        self.frames.clear()
-        for block in self.blocks:
-            block.close()
-        self.blocks.clear()
-        self.used = 0
-
-    def add(self, index, image, seconds=0):
-        if index >= FPS * self.MAX_SECONDS:
-            return False
-        with io.BytesIO() as buf:
-            image.save(buf, "JPEG", quality=87 if seconds > 60 else 91)
-            data = buf.getvalue()
-        if len(data) > self.BLOCK:
-            return False
-        if not self.blocks or self.used + len(data) > self.BLOCK:
-            if (len(self.blocks) + 1) * self.BLOCK > self.LIMIT:
-                return False
-            try:
-                self.blocks.append(mmap.mmap(-1, self.BLOCK))
-            except (OSError, MemoryError):
-                return False
-            self.used = 0
-        end = self.used + len(data)
-        self.blocks[-1][self.used : end] = data
-        self.frames.append((index, self.blocks[-1], self.used, end))
-        self.used = end
-        return True
-
-    @staticmethod
-    def decode(block, start, end):
-        with Image.open(io.BytesIO(block[start:end]), formats=("JPEG",)) as pic:
-            return pic.convert("RGB")
-
-
 class Player:
     """Drop the decoder after one cacheable loop, or on leaving the page."""
 
@@ -417,7 +370,7 @@ class Player:
         if not self.stop.wait(max(0, self.start + index / FPS - now)):
             self.image = image
 
-    def read(self, key, loop):
+    def read(self, key, loop, view, changed):
         python = Path(sys.executable).with_name("python.exe")
         child = subprocess.Popen(
             [str(python), "-B", "-m", "flowscreen.desktop.decoder"],
@@ -427,10 +380,7 @@ class Player:
             creationflags=subprocess.CREATE_NO_WINDOW,
         )
         self.process = child
-        view = self.view
-        caching = view is not None
-        oversized = False
-        base = 0
+        reframed = False
         try:
             child.stdin.write(key.encode("ascii") + b"\n")
             child.stdin.flush()
@@ -440,14 +390,10 @@ class Player:
                     raise OSError("Video reader stopped")
                 index, w, h, seconds = HEADER.unpack(packet)
                 if not w and not h:
-                    if caching and loop.frames and index > base and self.view == view:
-                        return index, index - base, view
-                    # A pan midway through the first pass invalidates that partial
-                    # crop. Keep reading the original and try again at the boundary.
-                    loop.close()
-                    view = self.view
-                    caching = view is not None and not oversized
-                    base = index
+                    if changed(True) or reframed or view != self.view:
+                        return "retry"
+                    if loop and loop.writer and loop.finish(index):
+                        return index
                     child.stdin.write(b"+")
                     child.stdin.flush()
                     continue
@@ -458,16 +404,13 @@ class Player:
                 if current is not None:
                     image = crop(image, current)
                 self.show(index, image)
-                if caching and current != view:
+                if changed():
+                    return "retry"
+                if loop and current != view:
                     loop.close()
-                    caching = False
-                if caching and (
-                    seconds > loop.MAX_SECONDS
-                    or not loop.add(index - base, image, seconds)
-                ):
-                    oversized = True
-                    loop.close()
-                    caching = False
+                    reframed = True
+                if loop and loop.writer:
+                    loop.add(index, image, seconds)
         finally:
             for pipe in (child.stdin, child.stdout):
                 try:
@@ -494,31 +437,60 @@ class Player:
                 else "原视频不在本机，请检查订阅"
             )
             return
-        self.start = None
         try:
-            with closing(Loop()) as loop:
-                while not self.stop.is_set():
-                    stamp = source.stat().st_mtime_ns
-                    result = self.read(key, loop)
-                    if not result:
-                        return
-                    offset, count, view = result
+            bypass = False
+            while not self.stop.is_set():
+                self.start = None
+                view = self.view
+                signature = videocache.stamp(source)
+                check_at = time.monotonic() + 1
+
+                def changed(force=False):
+                    nonlocal check_at
+                    now = time.monotonic()
+                    if not force and now < check_at:
+                        return False
+                    check_at = now + 1
+                    return videocache.stamp(source) != signature
+
+                loop = (
+                    videocache.Loop(key, source, signature, view, FPS)
+                    if view is not None and not bypass
+                    else None
+                )
+                try:
+                    offset = 0
+                    if not loop or not loop.open():
+                        offset = self.read(key, loop, view, changed)
+                        if offset is None:
+                            return
+                        if offset == "retry":
+                            continue
                     self.replaying = True
-                    while (
-                        not self.stop.is_set()
-                        and self.view == view
-                        and source.stat().st_mtime_ns == stamp
+                    try:
+                        while self.view == view and not self.stop.is_set():
+                            for index, image in loop.frames():
+                                if self.stop.is_set():
+                                    return
+                                if self.view != view or changed():
+                                    break
+                                self.show(offset + index, image)
+                            else:
+                                offset += loop.count
+                                continue
+                            break
+                    except (
+                        OSError,
+                        ValueError,
+                        struct.error,
+                        SyntaxError,
+                        Image.DecompressionBombError,
                     ):
-                        for index, block, start, end in loop.frames:
-                            if self.stop.is_set():
-                                return
-                            if self.view != view:
-                                break
-                            self.show(offset + index, loop.decode(block, start, end))
-                        offset += count
+                        bypass = not loop.invalidate()
+                finally:
                     self.replaying = False
-                    loop.close()
-                    self.start = None
+                    if loop:
+                        loop.close()
         except (ValueError, OSError, RuntimeError, OverflowError):
             if not self.stop.is_set():
                 self.error = "视频解码失败，请检查文件或视频编码"

@@ -3,6 +3,7 @@
 import base64
 import io
 import json
+import os
 import sys
 import tempfile
 import time
@@ -57,25 +58,153 @@ class Desktop(unittest.TestCase):
         c.apply(dict(action="remove", id=key))
         self.assertNotIn(key, self.p.Controller().names)
 
-    def test_bounded_video_loop(self):
+    def cache_fixture(self):
+        from flowscreen.desktop import videocache, wallpaper
+
+        root = self.p.RES / "cache"
+        mapping = patch.object(videocache, "ROOT", root)
+        mapping.start()
+        self.addCleanup(mapping.stop)
+        src = self.p.RES / "video.mp4"
+        src.write_bytes(b"clip")
+
+        def create(key="v123", **opts):
+            view = wallpaper.Player.framing({**wallpaper.DEFAULT, **opts})
+            obj = videocache.Loop(key, src, videocache.stamp(src), view, wallpaper.FPS)
+            self.addCleanup(obj.close)
+            return obj
+
+        return create, src, Image.new("RGB", (480, 480), "navy")
+
+    def test_persistent_video_loop(self):
         from flowscreen.desktop import wallpaper
 
-        loop = wallpaper.Loop()
-        self.addCleanup(loop.close)
-        loop.LIMIT = loop.BLOCK
-        frame = Image.new("RGB", (480, 480), "navy")
-        self.assertTrue(loop.add(0, frame))
-        index, block, start, end = loop.frames[0]
-        self.assertEqual(index, 0)
-        self.assertEqual(loop.decode(block, start, end).size, frame.size)
-        self.assertFalse(loop.add(wallpaper.FPS * loop.MAX_SECONDS, frame))
-        loop.used = loop.BLOCK
-        self.assertFalse(loop.add(1, frame))
-        self.assertEqual(len(loop.frames), 1)
-        loop.close()
-        self.assertTrue(block.closed)
-        self.assertFalse(loop.frames)
-        self.assertTrue(loop.add(0, frame))
+        create, src, frame = self.cache_fixture()
+        first = create()
+        self.assertFalse(first.open())
+        self.assertTrue(first.add(0, frame, 180))
+        self.assertTrue(first.add(1900, frame, 180))
+        self.assertTrue(first.finish(1901))
+        first.close()
+        hit = create(shade=15)
+        self.assertTrue(hit.open())
+        self.assertEqual(
+            [(i, pic.size) for i, pic in hit.frames()],
+            [(0, frame.size), (1900, frame.size)],
+        )
+        hit.close()
+        with (
+            patch.object(wallpaper, "resolve", return_value=(src, None, "")),
+            patch.object(wallpaper.Player, "read", return_value=None) as decode,
+        ):
+            player = wallpaper.Player("v123", options=wallpaper.DEFAULT)
+            try:
+                for _ in range(100):
+                    if player.image is not None:
+                        break
+                    time.sleep(0.01)
+                self.assertTrue(player.replaying)
+                self.assertEqual(player.image.size, frame.size)
+                decode.assert_not_called()
+                player.view = wallpaper.Player.framing(
+                    dict(wallpaper.DEFAULT, zoom=155)
+                )
+                player.thread.join(timeout=1)
+                decode.assert_called_once()
+            finally:
+                player.close()
+        self.assertNotEqual(create(zoom=125).path, hit.path)
+        self.assertNotEqual(create(fit="contain", frameHeight=200).path, hit.path)
+        src.write_bytes(b"replacement")
+        self.assertNotEqual(create().path, hit.path)
+
+    def test_video_cache_quota(self):
+        from flowscreen.desktop import videocache
+
+        create, _, frame = self.cache_fixture()
+        mapping = patch.multiple(videocache, LIMIT=16384, BLOCK=8192)
+        mapping.start()
+        self.addCleanup(mapping.stop)
+
+        def complete(key):
+            a = create(key)
+            self.assertFalse(a.open())
+            self.assertTrue(a.add(0, frame, 2))
+            self.assertTrue(a.finish(1))
+            a.close()
+            return a.path
+
+        old = complete("v12")
+        newer = complete("v13")
+        os.utime(old, (1, 1))
+        current = create("v14")
+        self.assertFalse(current.open())
+        for i in range(5):
+            ok = current.add(i, frame, 2)
+            self.assertLessEqual(
+                sum(s.st_size for _, s in videocache.files()), videocache.LIMIT
+            )
+            if i == 0:
+                self.assertFalse(old.exists())
+                self.assertTrue(newer.exists())
+        self.assertFalse(ok)
+        self.assertFalse(current.temp.exists())
+        self.assertFalse(current.path.exists())
+        with patch.object(videocache, "RESERVE", 2**60):
+            tiny = create("v15")
+            self.assertFalse(tiny.open())
+            self.assertFalse(tiny.add(0, frame, 2))
+            self.assertFalse(tiny.temp.exists())
+
+    def test_active_partial_files_share_quota(self):
+        from flowscreen.desktop import videocache
+
+        create, _, frame = self.cache_fixture()
+        with patch.multiple(videocache, LIMIT=8192, BLOCK=8192):
+            a = create()
+            b = create("v124")
+            self.assertFalse(a.open())
+            self.assertTrue(a.add(0, frame, 1))
+            self.assertFalse(b.open())
+            self.assertFalse(b.add(0, frame, 1))
+            self.assertTrue(a.temp.exists())
+            self.assertEqual(videocache.usage(), {"used": 8192, "limit": 8192})
+            self.assertTrue(a.finish(1))
+            self.assertFalse(a.temp.exists())
+
+    def test_interrupted_and_damaged_video_cache(self):
+        from flowscreen.desktop import videocache
+
+        create, _, frame = self.cache_fixture()
+        a = create()
+        self.assertFalse(a.open())
+        a.add(0, frame, 3)
+        a.close()
+        self.assertFalse(a.temp.exists())
+        a.temp.write_bytes(b"abandoned")
+        a.path.write_bytes(b"bad header")
+        b = create()
+        self.assertFalse(b.open())
+        self.assertTrue(b.add(0, frame, 3))
+        self.assertTrue(b.finish(1))
+        b.close()
+        data = b.path.read_bytes()
+        b.path.write_bytes(data[:-1] + bytes([data[-1] ^ 1]))
+        c = create()
+        self.assertTrue(c.open())
+        with self.assertRaises(ValueError):
+            list(c.frames())
+        self.assertTrue(c.invalidate())
+        other = videocache.ROOT / "unrelated.loop"
+        other.touch()
+        d = create()
+        self.assertFalse(d.open())
+        self.assertTrue(d.add(0, frame, 1))
+        self.assertTrue(d.finish(1))
+        d.close()
+        videocache.remove("v123")
+        self.assertFalse(d.path.exists())
+        self.assertTrue(other.exists())
 
     def test_workshop_reference_and_layout(self):
         from flowscreen.desktop import wallpaper
@@ -183,7 +312,8 @@ class Desktop(unittest.TestCase):
             self.assertEqual(list(self.p.RES.glob("*.mp4")), [old])
 
     def test_local_video_reference(self):
-        from flowscreen.desktop import localvideo, wallpaper as w
+        from flowscreen.desktop import localvideo
+        from flowscreen.desktop import wallpaper as w
 
         c = self.ctrl
         movie = self.p.RES / "选中的视频.mp4"
@@ -362,7 +492,7 @@ class Desktop(unittest.TestCase):
         self.assertEqual(band.getpixel((5, 1)), (0, 0, 0))
 
     def test_free_layout_cards(self):
-        from flowscreen.desktop import layout, wallpaper, liveface
+        from flowscreen.desktop import layout, liveface, wallpaper
         from flowscreen.desktop.renderer import Renderer
         from flowscreen.sources import Demo
 

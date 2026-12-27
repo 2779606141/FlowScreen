@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from PIL import Image, ImageDraw, ImageFont
 
-from . import layout, liveface, scenes, wallpaper
+from . import layout, liveface, scenes, videocache, wallpaper
 from .appearance import RES, WEB, atomic, png, read, store
 from .config import CODEX
 from .conversion import Conversion, discard
@@ -399,6 +399,10 @@ class Controller:
                     for k in self.custom
                     if not media_path(k).with_suffix(".source").is_file()
                 ],
+                videoCache=videocache.usage()
+                if self.layouts.get(self.mode, {}).get("source", self.mode)
+                in self.videos
+                else None,
                 videos={k: v["options"] for k, v in self.videos.items()},
                 loops={
                     k: dict(seconds=v.get("seconds", 5), revision=v.get("clip", ""))
@@ -600,6 +604,8 @@ class Controller:
                 self.layouts.pop(k, None)
                 self.styles.pop(k)
                 self.save()
+                if removed:
+                    videocache.remove(k)
                 if wallpaper.SCENE.fullmatch(k):
                     discard(wallpaper.loop_path(k, removed.get("clip", "")))
                     if self.conversion.status.get("id") == k:
