@@ -12,6 +12,8 @@ FlowScreen Desktop  |  Windows x64
 5. CPU 温度需另行运行 Core Temp，NVIDIA 指标需要 NVML。
    中文内容依赖 Windows 中文字体。AI 默认使用示例，开启后旁人可能看到会话摘要。
 6. 更新请先从托盘退出，完整解压新版到新目录再启动。无需安装 Python 或编译。
+7. 如需登录后静默启动，可把 FlowScreen.exe 的快捷方式放入 shell:startup，
+   在快捷方式目标末尾加空格和 --background。退出快捷方式可用 --exit。
 
 Extract the entire ZIP and double-click FlowScreen.exe. The Chinese-language desktop
 panel opens in the default browser. Right-click the purple system tray icon for

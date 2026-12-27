@@ -12,7 +12,9 @@ Desktop 把原有 Flow480 的控制台、六页渲染器、键盘助手和原生
 4. 如需显示真实 AI 内容，选择「启用 Codex 会话读取」。任务标题和回答摘要可能被旁人看到，随时可从同一菜单停用。CPU 温度由用户另行运行的 Core Temp 提供，NVIDIA 指标依赖 NVML。
 5. 关闭网页后后台继续运行。双击图标重新打开，右键选「退出 FlowScreen」停止。更新前先退出，解压新版到新目录再启动。便携包的预览和实屏共用 `%LOCALAPPDATA%\FlowScreen\Standalone` 下的配置和素材，独立于源码版。程序不会安装驱动、创建自启任务或自动申请管理员权限。
 
-The ZIP includes the Python runtime, Pillow and prebuilt display and keyboard helpers. Extract it and run **FlowScreen.exe**. The tray menu controls optional USB, Codex and shutdown. Exit before replacing the application folder. The CLI instructions below are for source installs. For the separate responsive studio, the ZIP also supports `runtime\python.exe -m flowscreen` from its extracted folder.
+如果希望登录后静默启动，把指向 `FlowScreen.exe` 的快捷方式放入 `shell:startup`，在「目标」中路径的结束引号后追加一个空格和 `--background`。再次双击不带参数的程序可打开控制台。另建带 `--exit` 的快捷方式可正常退出。迁移时请先停用旧控制器的启动项，保留需要的传感器和游戏按键助手。
+
+The ZIP includes the Python runtime, Pillow and prebuilt display and keyboard helpers. Extract it and run **FlowScreen.exe**. The tray menu controls optional USB, Codex and shutdown. Use `--background` for a login shortcut without opening the browser and `--exit` to request a graceful shutdown. Exit before replacing the application folder. The CLI instructions below are for source installs. For the separate responsive studio, the ZIP also supports `runtime\python.exe -m flowscreen` from its extracted folder.
 
 | 功能 | Windows Desktop |
 | --- | --- |

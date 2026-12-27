@@ -9,6 +9,7 @@ using System.Windows.Forms;
 
 sealed class Launcher : IDisposable {
     const string Title = "FlowScreen";
+    const string QuitEvent = @"Local\FlowScreen.Standalone.Exit";
     const string Dll = "MSDISPLAYSDKWRRAPER.dll";
     static readonly string Root = AppDomain.CurrentDomain.BaseDirectory;
     static readonly string Local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
@@ -100,7 +101,7 @@ sealed class Launcher : IDisposable {
         catch { MessageBox.Show("请在浏览器中打开 " + url, Title); }
     }
 
-    void Switch(string sdk) {
+    void Switch(string sdk, bool background = false) {
         Stop();
         if (sdk != null) {
             try {
@@ -119,7 +120,7 @@ sealed class Launcher : IDisposable {
             File.Delete(Saved);
             Start(null);
         }
-        Open();
+        if (!background) Open();
     }
 
     void Connect() {
@@ -168,9 +169,16 @@ sealed class Launcher : IDisposable {
     [STAThread]
     static int Main(string[] args) {
         bool test = args.Length == 1 && args[0] == "--self-test";
+        bool background = args.Length == 1 && args[0] == "--background";
         Application.EnableVisualStyles();
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
         try {
+            if (args.Length == 1 && args[0] == "--exit") {
+                EventWaitHandle signal;
+                if (EventWaitHandle.TryOpenExisting(QuitEvent, out signal))
+                    using (signal) signal.Set();
+                return 0;
+            }
             if (test) {
                 string tmp = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "FlowScreen-" + Guid.NewGuid().ToString("N"))).FullName;
                 try {
@@ -185,13 +193,17 @@ sealed class Launcher : IDisposable {
             }
             bool first;
             using (var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\FlowScreen.Standalone.Open", out first)) {
-                if (!first) { show.Set(); return 0; }
+                if (!first) { if (!background) show.Set(); return 0; }
+                using (var quit = new EventWaitHandle(false, EventResetMode.AutoReset, QuitEvent))
                 using (var app = new Launcher(Path.Combine(Local, "FlowScreen", "Standalone")))
                 using (var timer = new System.Windows.Forms.Timer { Interval = 600 }) {
-                    app.Switch(app.Linked ? File.ReadAllText(app.Saved) : null);
+                    app.Switch(app.Linked ? File.ReadAllText(app.Saved) : null, background);
                     app.tray.Visible = true;
                     timer.Tick += delegate {
-                        if (app.child != null && app.child.HasExited) {
+                        if (quit.WaitOne(0)) {
+                            timer.Stop();
+                            Application.Exit();
+                        } else if (app.child != null && app.child.HasExited) {
                             timer.Stop();
                             MessageBox.Show("控制台已停止，请重新打开 FlowScreen。", Title);
                             Application.Exit();
