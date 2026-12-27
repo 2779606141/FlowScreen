@@ -26,6 +26,8 @@ from . import (
     wallpaper,
 )
 from .appearance import RES, atomic, png, read
+from .catalog import LABELS, MUSIC, PRESETS
+from .catalog import PAGES as BUILTINS
 from .config import CODEX
 from .conversion import Conversion
 from .multitask import Preview
@@ -49,15 +51,6 @@ def receipt(with_strip=False):
     return device_status.receipt(with_strip)
 
 
-BUILTINS = {
-    "glass": "玻璃光带",
-    "music": "音乐律动",
-    "ai": "AI 监控",
-    "multi": "AI 多任务",
-    "perf": "性能曲线",
-    "memory": "内存空间",
-    "week": "一周日历",
-}
 PORT = 17863
 CONF = RES / "settings.json"
 MEDIA = RES / "media"
@@ -289,6 +282,9 @@ class Controller:
                 lyricKey=lyrics.song_key(music.reader.track),
                 audioUnavailable=music.reader.track.unavailable,
                 pages=dict(self.names),
+                layoutPresets=PRESETS,
+                layerLabels=LABELS,
+                musicLayers=list(MUSIC),
                 layouts=self.layouts.copy(),
                 layoutEditors={k: v[0] for k, v in self.layout_edits.items()},
                 priorLayouts=[
@@ -357,7 +353,7 @@ class Controller:
         self.layouts[result] = layout.preset(
             result,
             self.styles[result],
-            kind if kind in ("band", "full") else "plain",
+            kind if kind in PRESETS else "plain",
             fit="contain" if data.get("fit") == "contain" else "cover",
         )
         if asset:

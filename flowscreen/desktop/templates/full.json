@@ -1,0 +1,13 @@
+{
+  "name": "简约时钟",
+  "description": "全屏素材、时间和日期",
+  "rank": 20,
+  "base": "compact",
+  "height": 100,
+  "cover": false,
+  "layers": {
+    "media": {},
+    "clock": {},
+    "date": {}
+  }
+}

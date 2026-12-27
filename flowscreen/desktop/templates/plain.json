@@ -1,0 +1,11 @@
+{
+  "name": "纯画面",
+  "description": "只显示素材",
+  "rank": 10,
+  "base": "compact",
+  "height": 100,
+  "cover": false,
+  "layers": {
+    "media": {}
+  }
+}

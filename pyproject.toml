@@ -19,7 +19,7 @@ flowscreen = "flowscreen.__main__:main"
 
 [tool.setuptools.package-data]
 flowscreen = ["studio.html", "profiles/*.json"]
-"flowscreen.desktop" = ["web/*", "fonts/*", "native/*.cs", "native/*.ps1", "ribbon.zip"]
+"flowscreen.desktop" = ["templates/*.json", "web/*", "fonts/*", "native/*.cs", "native/*.ps1", "ribbon.zip"]
 
 [tool.setuptools.packages.find]
 include = ["flowscreen*"]

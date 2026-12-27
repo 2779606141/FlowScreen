@@ -1,13 +1,12 @@
 'use strict';
 // A tab owns its drafts across page switches. Only Save commits a layout.
-const musicNames={lyrics:'同步歌词',aura:'流光背景',disc:'唱片封面',songProgress:'播放进度',songTitle:'歌名',songArtist:'歌手',songTime:'播放时间',spectrum:'实时频谱'};
+const isMusicLayer=key=>state.musicLayers.includes(key);
 const musicLooks={
  lyrics:{single:'单行',three:'三行滚动',five:'五行滚动'},
  aura:{flow:'随封面流动',still:'静态取色'},disc:{vinyl:'旋转黑胶',circle:'圆形封面',rounded:'圆角封面',square:'方形封面'},
  songProgress:{ring:'沿封面轮廓',bar:'横向',vertical:'竖向'},songTime:{time:'已播 / 总时长',remaining:'剩余时间'},
  spectrum:{mirror:'镜像频谱',bars:'频谱柱',wave:'波点'},songTitle:{scroll:'超长滚动',clip:'固定'},songArtist:{scroll:'超长滚动',clip:'固定'}
 };
-const layerNames={...musicNames,media:'素材',glass:'玻璃光带',clock:'时间',date:'日期',cpu:'CPU',gpu:'GPU',perf:'性能曲线',memory:'内存空间',week:'一周日历',ai:'AI 监控',multi:'AI 多任务'};
 const layerFonts={wide:'宽体',electro:'电子',segment:'数码管'};
 const layerColors={white:'纯白',ice:'冰蓝',mint:'薄荷'};
 const layoutHistory=new Map(),editor=crypto.randomUUID();
@@ -96,7 +95,7 @@ const layoutSpec=()=>state?.layouts?.[selected];
 const inLayout=()=>!!layoutSpec()?.enabled;
 const layerPrimary=()=>selected==='music'?'disc':selected.startsWith('u')||selected.startsWith('v')?'media':selected;
 const layerMedia=()=>Object.fromEntries(Object.entries(state.pages).filter(([k])=>k.startsWith('u')||k.startsWith('v')));
-const layerName=k=>k.startsWith('sensor_')?layoutSpec().layers[k].label:k==='media'?(layoutSpec().source.startsWith('u')?'图片':isScene(layoutSpec().source)?'场景':'视频'):layerNames[k];
+const layerName=k=>k.startsWith('sensor_')?layoutSpec().layers[k].label:k==='media'?(layoutSpec().source.startsWith('u')?'图片':isScene(layoutSpec().source)?'场景':'视频'):state.layerLabels[k];
 const layoutCrop=()=>layerKey==='media'&&layerMode==='crop';
 function layoutHint(){
  if(!editing())return state.layoutEditors[selected]?'其他窗口正在编辑此页':'点击「编辑布局」调整画面和组件';
@@ -112,7 +111,7 @@ function rememberLayout(field){
  }
  undoStamp=now;layoutHistory.set(selected,stack);
 }
-function saveLayout(spec){
+function previewLayout(spec){
  state.layouts[selected]=spec;
  return post({action:'layout',editor,id:selected,spec});
 }
@@ -131,7 +130,7 @@ function modifyLayer(edit,field){
  const paired=layerKey==='disc'&&progress.look==='ring'&&equal(discOutline(disc),progress);
  edit(spec,spec.layers[layerKey]);
  if(paired&&spec.layers.lyrics.on===layoutSpec().layers.lyrics.on)Object.assign(progress,discOutline(disc));
- saveLayout(spec);
+ previewLayout(spec);
 }
 // The two editions exchange only their music geometry. All other component
 // switches, text styles, lyric settings and manually added layers stay shared.
@@ -290,7 +289,7 @@ function layerFields(spec){
    if(layerKey==='multi')input('native','内置时钟',{true:'跟随场景',false:'隐藏'});
    if(layerKey==='clock')input('look','时间样式',{badge:'小号悬浮',...layerFonts});
    if(layerKey==='date')input('look','日期格式',{short:'月 / 日',long:'年.月.日',weekday:'星期 + 月日'});
-   if(musicNames[layerKey])input('look','样式',musicLooks[layerKey]);
+   if(isMusicLayer(layerKey))input('look','样式',musicLooks[layerKey]);
    if(layerKey==='lyrics'){
     input('scale','字号',null,70,145);
     input('offset','同步微调',null,-10000,10000);
@@ -308,7 +307,7 @@ function layerFields(spec){
      input('palette','指示配色',Object.fromEntries(Object.entries(palettes).map(([k,v])=>[k,v[0]])));
     }
    }
-   if(item.ink)input('ink',musicNames[layerKey]?'颜色':'文字颜色',musicNames[layerKey]?{...layerColors,auto:'封面取色'}:gauge&&item.look!=='badge'?{...layerColors,auto:'随指示器'}:layerColors);
+   if(item.ink)input('ink',isMusicLayer(layerKey)?'颜色':'文字颜色',isMusicLayer(layerKey)?{...layerColors,auto:'封面取色'}:gauge&&item.look!=='badge'?{...layerColors,auto:'随指示器'}:layerColors);
    if(layerKey!=='media')input('size',item.look==='vertical'?'高度':'宽度',null,20,100);
    input('x','水平位置');
    input('y','垂直位置');
@@ -368,9 +367,29 @@ function renderStyles(spec){
   if(state.mediaTemplates?.[old])list.value=old;
   list.dataset.items=sig
  }
- const items=spec.order.filter(k=>spec.layers[k].on).sort().join(',');
- const active=items==='clock,cpu,gpu,media'?'band':items==='media'?'plain':items==='clock,date,media'?'full':'';
- for(const b of $('layoutTemplates').children)b.setAttribute('aria-pressed',b.dataset.preset===active)
+ renderPresets(spec)
+}
+function renderPresets(spec){
+ const group=$('layoutTemplates'),items=Object.entries(state.layoutPresets);
+ const signature=JSON.stringify(items);
+ if(group.dataset.items!==signature){
+  group.dataset.items=signature;
+  group.replaceChildren();
+  for(const [id,entry] of items){
+   const b=document.createElement('button');
+   b.dataset.preset=id;b.textContent=entry.name;b.title=entry.description;
+   b.onclick=()=>{
+    rememberLayout();layerKey='media';layerMode='crop';
+    post({action:'layout',editor,id:selected,preset:id})
+   };
+   group.append(b)
+  }
+ }
+ const visible=spec.order.filter(k=>spec.layers[k].on);
+ const matching=items.filter(([,entry])=>visible.length===Object.keys(entry.layers).length&&visible.every(k=>Object.hasOwn(entry.layers,k)));
+ const exact=matching.find(([,entry])=>entry.height===spec.height&&visible.every(k=>equal(entry.layers[k],spec.layers[k])));
+ const active=exact?.[0]||(matching.length===1?matching[0][0]:'');
+ for(const b of group.children)b.setAttribute('aria-pressed',b.dataset.preset===active)
 }
 function initFrameTools(){
  const group=$('frameSwatches');
@@ -488,12 +507,12 @@ function layoutView(){
  if(sig!==listSignature){
   listSignature=sig;
   $('layerList').replaceChildren();
-  const keys=isMusic?spec.order.filter(k=>spec.layers[k].on||musicNames[k]).reverse():visible;
+  const keys=isMusic?spec.order.filter(k=>spec.layers[k].on||isMusicLayer(k)).reverse():visible;
   for(const k of keys){
    const b=document.createElement('button'),on=spec.layers[k].on;
    b.textContent=layerName(k);b.dataset.layer=k;b.setAttribute('aria-pressed',k===layerKey);
    b.onclick=()=>on?layerSelect(k):toggleMusic(k,true);
-   if(isMusic&&musicNames[k]){
+   if(isMusic&&isMusicLayer(k)){
     const row=document.createElement('div'),toggle=document.createElement('button');
     row.className='musicLayer';row.dataset.visible=on;
     toggle.dataset.toggle=k;toggle.innerHTML=icon(on?'eye':'eyeOff');
@@ -508,7 +527,7 @@ function layoutView(){
   const musicGroup=document.createElement('optgroup');musicGroup.label='音乐组件';
   for(const k of spec.order)if(k!=='media'&&!spec.layers[k].on){
    const option=new Option(layerName(k),k);
-   if(musicNames[k])musicGroup.append(option);else add.add(option)
+   if(isMusicLayer(k))musicGroup.append(option);else add.add(option)
   }
   if(musicGroup.children.length)add.insertBefore(musicGroup,add.children[1]||null);
   if(!spec.layers.media.on){
@@ -550,16 +569,12 @@ function initLayout(){
  initEditor();
  $('layoutUndo').onclick=()=>{
   const item=layoutHistory.get(selected)?.pop();
-  if(item){undoStamp=0;saveLayout(item.spec)}
- };
- for(const b of $('layoutTemplates').children)b.onclick=()=>{
-  rememberLayout();layerKey='media';layerMode='crop';
-  post({action:'layout',editor,id:selected,preset:b.dataset.preset});
+  if(item){undoStamp=0;previewLayout(item.spec)}
  };
  $('layerAdd').onchange=e=>{
   const key=e.target.value;e.target.value='';
   if(!key)return;
-  if(selected==='music'&&musicNames[key]){toggleMusic(key,true);return}
+  if(selected==='music'&&isMusicLayer(key)){toggleMusic(key,true);return}
   const media=!!layerMedia()[key];
   layerKey=media?'media':key;layerMode='crop';
   modifyLayer((s,l)=>{
@@ -573,7 +588,7 @@ function initLayout(){
  $('layerHide').onclick=()=>modifyLayer((s,l)=>{
   if(layerKey.startsWith('sensor_')){
    delete s.layers[layerKey];s.order=s.order.filter(k=>k!==layerKey);
-  }else if(selected==='music'&&musicNames[layerKey])showMusicLayer(s,layerKey,false);
+  }else if(selected==='music'&&isMusicLayer(layerKey))showMusicLayer(s,layerKey,false);
   else l.on=false;
  });
  $('layerCenter').onclick=()=>modifyLayer((s,l)=>{

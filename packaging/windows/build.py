@@ -141,7 +141,14 @@ def assemble(folder, cache):
                 ".zip",
                 ".json",
             }
-            or (src.suffix == ".json" and src.parent != ROOT / "flowscreen/profiles")
+            or (
+                src.suffix == ".json"
+                and src.parent
+                not in (
+                    ROOT / "flowscreen/profiles",
+                    ROOT / "flowscreen/desktop/templates",
+                )
+            )
         ):
             raise ValueError("Review before packaging: " + rel)
         dest = runtime / rel

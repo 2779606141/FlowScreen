@@ -1,0 +1,14 @@
+{
+  "name": "双温仪表",
+  "description": "全屏素材上叠加时间和双温度",
+  "rank": 30,
+  "base": "standard",
+  "height": 100,
+  "cover": true,
+  "layers": {
+    "media": {},
+    "clock": {},
+    "cpu": {},
+    "gpu": {}
+  }
+}

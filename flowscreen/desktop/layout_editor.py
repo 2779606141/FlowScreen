@@ -4,6 +4,7 @@ import uuid
 
 from . import layout, liveface, music_art
 from .appearance import store
+from .catalog import PRESET_NAMES, PRESETS
 
 
 def session(ctrl, data):
@@ -83,7 +84,7 @@ def _update_template(ctrl, data):
         ):
             raise ValueError("模板名称需为 1 至 24 个可显示字符")
         name = name.strip()
-        if name in ("纯画面", "简约时钟", "双温仪表") or any(
+        if name.casefold() in PRESET_NAMES or any(
             t["name"].casefold() == name.casefold() for t in templates.values()
         ):
             raise ValueError("此名称已使用，请换一个名称")
@@ -140,7 +141,7 @@ def preview(ctrl, data):
         spec = layout.preset(k, ctrl.styles[k])
     elif "preset" in data:
         kind = data["preset"]
-        if kind not in ("current", "band", "full", "plain"):
+        if kind != "current" and kind not in PRESETS:
             raise ValueError("模板无效")
         spec = layout.preset(
             ctrl.layouts.get(k, {}).get("source") or k,
@@ -157,7 +158,7 @@ def preview(ctrl, data):
                 if layer.startswith("sensor_"):
                     spec["order"].append(layer)
                     spec["layers"][layer] = ctrl.layouts[k]["layers"][layer]
-        if kind == "band":
+        if kind in PRESETS and PRESETS[kind]["cover"]:
             spec.update(fit="cover", zoom=max(100, spec["zoom"]))
     else:
         spec = data["spec"]

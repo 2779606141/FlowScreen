@@ -155,3 +155,6 @@ body[data-page=music] #layerList{display:grid;grid-template-columns:repeat(2,min
 #movieDuration{justify-self:start;color:var(--blue)}
 .row .choose.hasDraft .name:before{content:"草稿";color:var(--blue);font-size:11px;background:var(--tint);padding:2px 4px;border-radius:4px;margin-right:6px}
 @media(max-width:480px){#editActions{gap:2px}#editActions .primary{width:52px}#editActions .light{padding:6px}#layoutUndo i{display:none}}
+
+#layoutTemplates{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(80px,100%),1fr))}
+#layoutTemplates button{white-space:normal;height:auto;min-height:32px;overflow-wrap:anywhere}
