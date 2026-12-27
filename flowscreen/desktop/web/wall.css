@@ -18,11 +18,11 @@
 .noMaterials{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:250px;color:var(--mute);text-align:center;border-radius:16px;border:1px dashed #d7dce9;background:#fafbfe;padding:20px}
 .noMaterials strong{color:var(--fg);font-size:15px}.noMaterials span{font-size:13px}
 .noMaterials svg{width:34px;height:34px;color:#8a85ec;margin-bottom:6px}
-#materialImage .field{margin:0 0 10px;font-size:13px}#materialImage select{width:65%}
+
 #wallSample img{min-width:0}
 @media(max-width:760px){
  .materialHead{gap:4px}.materialHead h2{font-size:15px;gap:4px}.materialHead .light{padding:7px;font-size:12px}
- #materialImage{grid-column:1/-1}.noMaterials{min-height:160px}
+ .noMaterials{min-height:160px}
  .materialHead h2 i{display:none}
 }
 .wallTools{display:flex;gap:12px;align-items:center;margin:18px 0 10px}

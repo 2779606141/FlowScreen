@@ -20,6 +20,8 @@ from .config import DATA
 from .decoder import HEADER
 
 FPS = 15
+# Original decoder aspect, before the 480 px framing step. No extra video open.
+video_aspects = {}
 WORKSHOP = re.compile(r"vs?[0-9]{1,20}")
 LOCAL = re.compile(r"vl[0-9a-f]{24}")
 KEY = re.compile(f"(?:{WORKSHOP.pattern}|{LOCAL.pattern})")
@@ -399,6 +401,8 @@ class Player:
                     continue
                 if not (0 < w <= 1440 and 0 < h <= 1440 and min(w, h) <= 720):
                     raise ValueError("Unexpected scaled size")
+                if not index:
+                    video_aspects[key] = w / h
                 image = Image.frombytes("RGB", (w, h), child.stdout.read(w * h * 3))
                 current = self.view
                 if current is not None:

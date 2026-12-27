@@ -310,7 +310,7 @@ $('prev').onclick=()=>turn(-1);$('next').onclick=()=>turn(1);
 $('import').onclick=()=>{
  let movie=false,added='';
  modal('导入本地素材',`<div class="segments" id="importType"><button aria-pressed="true">图片</button><button id="importVideo" aria-pressed="false">视频</button></div>
- <div id="imageChoice"><label>选择本地图片<input type="file" id="file" accept="image/jpeg,image/png,image/webp"></label><img id="uploadPic" hidden alt="导入预览"><label class="field">页面名称<input id="filename" maxlength="16" placeholder="如 夜色"></label><label class="field">布局<select id="imageLayout"><option value="full">全屏 · 时间与日期</option><option value="band">中间光带 · 时间与双温度</option></select></label><label class="field">适配方式<select id="fit"><option value="cover">铺满画框</option><option value="contain">完整显示</option></select></label><p class="note" id="filetip">导入后可拖动、缩放 · JPG / PNG / WebP · 最大 8 MB</p></div>
+ <div id="imageChoice"><label>选择本地图片<input type="file" id="file" accept="image/jpeg,image/png,image/webp"></label><img id="uploadPic" hidden alt="导入预览"><label class="field">页面名称<input id="filename" maxlength="16" placeholder="如 夜色"></label><p class="note" id="filetip">保留完整原图，默认铺满屏幕 · JPG / PNG / WebP · 最大 8 MB</p></div>
  <div id="videoChoice" hidden><p>全屏静音循环，可拖动取景、滚轮缩放并添加小组件。</p><p class="note">MP4 / M4V / MOV / MKV / AVI / WMV / WebM<br>实际支持取决于 Windows 解码器，推荐 H.264 MP4。</p>
  <p id="pickTip" role="status">选择文件后直接加入页面库，保留原视频位置，无需复制。添加不会切换实屏。</p></div>`,async()=>{
    if(movie){
@@ -337,7 +337,7 @@ $('import').onclick=()=>{
     $('ok').textContent='切换到此页';return
    }
    const title=$('filename').value.trim();if(!title){$('filename').focus();return}
-   const res=await post({action:'upload',data:$('uploadPic').src.split(',')[1],title,layout:$('imageLayout').value,fit:$('fit').value});
+   const res=await post({action:'upload',data:$('uploadPic').src.split(',')[1],title});
    $('modal').close();if(res){if($('wallDialog').open)scanWall(res.result);notify('已导入，勾选即可加入轮换')}
  },'加入页面库');
  for(const b of $('importType').children)b.onclick=()=>{
@@ -348,9 +348,6 @@ $('import').onclick=()=>{
   $('ok').disabled=!movie&&$('uploadPic').hidden
  };
  $('ok').disabled=true;
- $('fit').onchange=()=>$('uploadPic').style.objectFit=$('fit').value;
- $('imageLayout').onchange=()=>$('uploadPic').style.aspectRatio=$('imageLayout').value==='full'?'1':'5/2';
- $('imageLayout').onchange();$('fit').onchange();
  $('file').onchange=()=>{
    const f=$('file').files[0];$('ok').disabled=true;$('uploadPic').hidden=true;
    if(!f)return;
@@ -358,7 +355,7 @@ $('import').onclick=()=>{
    const reader=new FileReader();reader.onload=()=>{
     if(!$('file')||$('file').files[0]!==f)return;
     $('uploadPic').src=reader.result;$('uploadPic').hidden=false;
-    $('filename').value=f.name.replace(/\.[^.]+$/,'').slice(0,16);$('ok').disabled=false;$('filetip').textContent='原图仅保存在本机，导入后可随时调整取景与组件'
+    $('filename').value=f.name.replace(/\.[^.]+$/,'').slice(0,16);$('ok').disabled=false;$('filetip').textContent='默认纯画面，加入后可缩放至完整原图并套用样式。'
    };reader.readAsDataURL(f)
  }
 };

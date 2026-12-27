@@ -180,11 +180,7 @@ class Library:
                 raise ValueError("图片超过 8 MB，请先缩小图片")
             with ctrl.lock:
                 return ctrl.add_image(
-                    dict(
-                        title=path.stem,
-                        layout=data.get("layout", "full"),
-                        fit=data.get("fit", "cover"),
-                    ),
+                    dict(title=path.stem),
                     raw=raw,
                     asset=asset,
                 )

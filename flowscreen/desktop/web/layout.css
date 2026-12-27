@@ -21,5 +21,17 @@
 #layoutPane .note{line-height:1.5;margin:0}
 #layoutPane .apply p{margin-top:10px}
 #layoutPane .apply{margin-top:auto}
-#imageChoice #uploadPic{width:min(100%,210px);max-height:210px;margin:8px auto}
+#imageChoice #uploadPic{width:min(100%,240px);height:180px;object-fit:contain;margin:8px auto}
+#stylePanel{display:grid;gap:8px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+#stylePanel #saveStyle{padding:3px 0;gap:5px}
+#stylePanel #customStyles{display:flex;gap:5px;align-items:center}
+#stylePanel #savedStyles{min-width:0;max-width:none;flex:1;text-overflow:ellipsis}
+#stylePanel #deleteStyle:hover:enabled{color:#bc384b}
+#templateName{display:block;margin:12px 0 6px;width:100%;height:38px;border-radius:9px;border:1px solid var(--line);padding:0 10px}
+#templateProblem{color:#bb3746;text-align:left;overflow-wrap:anywhere}
+#frameFit{display:flex;gap:6px;align-items:center}
+#frameFit button{font-size:13px;height:30px;border:1px solid var(--line);flex:1}
+#frameFit button[aria-pressed=true]{background:var(--tint);color:var(--blue);border-color:#aaa7fc}
+#stylePanel #sceneLength{margin:0;padding:4px}
+#stylePanel .segments button{font-size:13px}
 @media(max-width:480px){#layoutOpen{font-size:12px;padding:5px 7px}.center .resolution{display:none}}

@@ -92,3 +92,49 @@ class Materials(unittest.TestCase):
         self.assertEqual(result["items"], [])
         self.assertTrue(result["folders"][0]["warning"])
         self.assertEqual(lib.connect(None), "")
+
+    def test_plain_framing_and_independent_saved_style(self):
+        import copy
+
+        from flowscreen.desktop import layout
+
+        ctrl = self.p.Controller()
+        image = Image.new("RGB", (900, 300), "red")
+        image.paste("blue", (300, 0, 600, 300))
+        image.save(self.folder / "a.png")
+        ctrl.library.connect(self.folder)
+        asset = ctrl.library.scan()["items"][0]["id"]
+        key = ctrl.apply({"action": "addMaterial", "id": asset})["result"]
+        spec = copy.deepcopy(ctrl.layouts[key])
+        self.assertEqual([k for k, v in spec["layers"].items() if v["on"]], ["media"])
+        view = layout.framing(spec)
+        self.assertEqual(layout.frame(image, view).getpixel((4, 240)), (0, 0, 255))
+        complete = layout.frame(image, dict(view, zoom=33))
+        self.assertEqual(complete.getpixel((4, 240)), (255, 0, 0))
+        self.assertEqual(complete.getbbox(), (0, 160, 480, 320))
+        self.assertEqual(
+            complete.tobytes(), layout.frame(image, dict(view, fit="contain")).tobytes()
+        )
+        spec.update(panX=75, zoom=120)
+        spec["layers"]["date"].update(on=True, size=39)
+        ctrl.apply(dict(action="layout", id=key, spec=spec))
+        save = dict(action="saveTemplate", id=key, name="日期模板")
+        template = ctrl.apply(save)["result"]
+        with self.assertRaises(ValueError):
+            ctrl.apply(save)
+        self.assertNotIn(key, ctrl.template_file.read_text("utf8"))
+        ctrl.apply(dict(action="remove", id=key))
+        ctrl = self.p.Controller()
+        ctrl.add_movie("v123", "Demo")
+        movie = ctrl.layouts["v123"]
+        self.assertEqual([k for k, v in movie["layers"].items() if v["on"]], ["media"])
+        ctrl.apply(dict(action="layout", id="v123", template=template))
+        updated = ctrl.layouts["v123"]
+        self.assertEqual(
+            (updated["source"], updated["panX"], updated["zoom"]), ("v123", 50, 100)
+        )
+        self.assertTrue(updated["layers"]["date"]["on"])
+        self.assertEqual(updated["layers"]["date"]["size"], 39)
+        ctrl.apply(dict(action="deleteTemplate", template=template))
+        self.assertEqual(self.p.Controller().layouts["v123"], updated)
+        self.assertEqual(self.p.Controller().templates, {})

@@ -28,7 +28,12 @@
 <section class="settings pane" id="layoutPane" hidden>
 <div class="heading"><h2><i data-i="tune"></i>自由布局</h2><button class="light" id="layoutUndo">撤销</button></div>
 <div class="group">
-<div class="segments" id="layoutTemplates"><button data-preset="full">全屏悬浮</button><button data-preset="band">经典光带</button><button data-preset="plain">纯画面</button></div>
+<div id="stylePanel" hidden>
+ <div class="heading"><h3>画面样式</h3><button class="light" id="saveStyle"><i data-i="save"></i>保存为模板</button></div>
+ <div class="segments" id="layoutTemplates"><button data-preset="plain" title="只显示素材">纯画面</button><button data-preset="full" title="全屏素材、时间和日期">全屏悬浮</button><button data-preset="band" title="中间素材、时间和双温度">经典光带</button></div>
+ <div id="customStyles" hidden><select id="savedStyles" aria-label="我的模板"></select><button class="light" id="useStyle">套用</button><button class="icon" id="deleteStyle" aria-label="删除模板" title="删除所选模板" data-i="trash"></button></div>
+ <button class="light" id="sceneLength" hidden>调整场景时长</button>
+</div>
 <div class="heading"><h3>图层</h3><select id="layerAdd" aria-label="添加组件"></select></div>
 <div id="layerList"></div>
 <p class="note" id="layoutNote"></p>
@@ -109,10 +114,6 @@
 <div id="wallSample"><img alt="" id="sampleImage" hidden><span id="sampleHint">选择素材预览</span></div>
 <strong id="sampleName"></strong>
 <p class="note" id="wallInfo">本地图片和视频可直接加入页面库。</p>
-<div id="materialImage" hidden>
-<label class="field">图片布局<select id="materialLayout"><option value="full">全屏 · 时间日期</option><option value="band">光带 · 时间双温</option></select></label>
-<label class="field">适配方式<select id="materialFit"><option value="cover">铺满画框</option><option value="contain">完整显示</option></select></label>
-</div>
 <div id="loopControls" hidden>
 <div class="loopInput"><label for="loopSeconds">循环时长</label><input type="number" id="loopSeconds" min="5" max="120" step="1" required value="5"><span>秒</span></div>
 <div id="loopPresets" class="segments" aria-label="常用秒数"><button>5</button><button>10</button><button>15</button><button>30</button><button>60</button><button>120</button></div>

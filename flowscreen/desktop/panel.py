@@ -277,6 +277,19 @@ class Controller:
         self.conversion = Conversion(self)
         self.picking = threading.Lock()
         self.library = materials.Library(RES)
+        self.template_file = RES / "media-templates.json"
+        saved = read(self.template_file, {})
+        self.templates = (
+            {
+                k: v
+                for k, v in saved.items()
+                if isinstance(v, dict)
+                and isinstance(v.get("name"), str)
+                and isinstance(v.get("style"), dict)
+            }
+            if isinstance(saved, dict)
+            else {}
+        )
         self.online = ""
         self.error = ""
         self.revision = 0
@@ -402,7 +415,13 @@ class Controller:
                 uiRev=web_version(),
                 pages=dict(self.names),
                 layouts=self.layouts.copy(),
+                mediaTemplates={key: v["name"] for key, v in self.templates.items()},
                 aspect={k: layout.aspect(media_path(k)) for k in self.custom},
+                videoAspects={
+                    k: wallpaper.video_aspects[k]
+                    for k in self.videos
+                    if k in wallpaper.video_aspects
+                },
                 legacy=[
                     k
                     for k in self.custom
@@ -449,13 +468,14 @@ class Controller:
         result = upload(data, raw)
         self.names[result] = self.custom[result] = title
         self.styles[result] = liveface.preset(result)
-        if data.get("layout") in ("full", "band"):
-            self.layouts[result] = layout.preset(
-                result,
-                self.styles[result],
-                data["layout"],
-                fit="cover" if data.get("fit") == "cover" else "contain",
-            )
+        # Explicit layouts remain supported for clients with the older import dialog.
+        kind = data.get("layout", "plain")
+        self.layouts[result] = layout.preset(
+            result,
+            self.styles[result],
+            kind if kind in ("band", "full") else "plain",
+            fit="contain" if data.get("fit") == "contain" else "cover",
+        )
         if asset:
             self.media_links[asset] = result
         try:
@@ -473,9 +493,14 @@ class Controller:
     def add_movie(self, key, title, *, asset=None, **meta):
         if key in self.videos:
             return
-        self.videos[key] = {"title": title, "options": wallpaper.DEFAULT.copy(), **meta}
+        self.videos[key] = {
+            "title": title,
+            "options": dict(wallpaper.DEFAULT, clock=-1, cpu=-1, gpu=-1),
+            **meta,
+        }
         self.names[key] = title
         self.styles[key] = liveface.preset(key)
+        self.layouts[key] = layout.preset(key, self.styles[key], "plain")
         if asset:
             self.media_links[asset] = key
         try:
@@ -483,9 +508,47 @@ class Controller:
         except Exception:
             self.media_links.pop(asset, None)
             self.videos.pop(key)
+            self.layouts.pop(key, None)
             self.names.pop(key)
             self.styles.pop(key)
             raise
+
+    def manage_template(self, data):
+        templates = self.templates.copy()
+        if data["action"] == "deleteTemplate":
+            key = data["template"]
+            if key not in templates:
+                raise ValueError("模板已被移除")
+            del templates[key]
+        else:
+            spec = self.layouts.get(data["id"])
+            if (
+                not spec
+                or not spec["enabled"]
+                or not spec["source"]
+                or not spec["layers"]["media"]["on"]
+            ):
+                raise ValueError("请先显示素材图层")
+            name = data.get("name")
+            if (
+                not isinstance(name, str)
+                or not name.isprintable()
+                or not 1 <= len(name.strip()) <= 24
+            ):
+                raise ValueError("模板名称需为 1 至 24 个可显示字符")
+            name = name.strip()
+            if name in ("纯画面", "全屏悬浮", "经典光带") or any(
+                t["name"].casefold() == name.casefold() for t in templates.values()
+            ):
+                raise ValueError("此名称已使用，请换一个名称")
+            key = uuid.uuid4().hex
+            # A reusable style contains no source identifier, path or crop.
+            templates[key] = dict(
+                name=name, style={f: spec[f] for f in ("height", "layers", "order")}
+            )
+        store(self.template_file, templates)
+        self.templates = templates
+        return key
 
     def apply(self, data):
         if data.get("action") == "removeFolder":
@@ -579,11 +642,22 @@ class Controller:
                 self.videos[key] = dict(self.videos[key], title=title, options=options)
                 self.names[key] = title
                 self.save()
+            elif action in ("saveTemplate", "deleteTemplate"):
+                result = self.manage_template(data)
             elif action == "layout":
                 k = data["id"]
                 if k not in self.names:
                     raise ValueError("页面不存在")
-                if "preset" in data:
+                if "template" in data:
+                    entry = self.templates.get(data["template"])
+                    current = self.layouts.get(k)
+                    if not entry or not current or not current["source"]:
+                        raise ValueError("请选择可用的素材和模板")
+                    # Keep the target page's own image/video and framing.
+                    spec = dict(current, enabled=True)
+                    for field in ("height", "order", "layers"):
+                        spec[field] = entry["style"][field]
+                elif "preset" in data:
                     kind = data["preset"]
                     if kind not in ("current", "band", "full", "plain"):
                         raise ValueError("模板无效")
@@ -641,6 +715,7 @@ class Controller:
                 self.styles.pop(k)
                 self.save()
                 if removed:
+                    wallpaper.video_aspects.pop(k, None)
                     videocache.remove(k)
                 if wallpaper.SCENE.fullmatch(k):
                     discard(wallpaper.loop_path(k, removed.get("clip", "")))
@@ -787,7 +862,8 @@ def serve(ctrl, port=PORT):
                         if player.error:
                             pic = wallpaper.message(player.error)
                         elif pic is not None:
-                            pic = wallpaper.crop(pic, wallpaper.DEFAULT)
+                            pic = pic.copy()
+                            pic.thumbnail((640, 640))
                     else:
                         if ctrl.mode != key:
                             break

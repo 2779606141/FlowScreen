@@ -123,7 +123,6 @@ function selectWall(row){
  $('sampleName').textContent=row?.name||'';
  const scene=isScene(row?.id),job=state.conversion||{},image=row?.kind==='image';
  const added=!!pageFor(row);
- $('materialImage').hidden=!image||added;
  $('loopControls').hidden=!scene;
  const seconds=state.loops?.[row?.id]?.seconds||5;
  if(scene&&(changed||job.busy&&job.id===row.id||added&&!job.busy))$('loopSeconds').value=job.busy&&job.id===row.id?job.seconds:seconds;
@@ -131,8 +130,8 @@ function selectWall(row){
  $('addWall').textContent=added?'切换到此页':scene?(job.busy&&job.id===row.id?'转换中…':'转换并加入页面库'):'加入页面库';
  $('wallInfo').textContent=!row?'选择素材后可预览并加入页面库。':scene?
    (added?'当前循环 '+seconds+' 秒。重录时保留取景与组件。':'录制时请保持 Wallpaper Engine 运行，生成 1280 × 720 静音循环。'):
-   image?(added?'已保存本机副本，切换页面后可调整布局。':'加入时保存图片副本，支持 8 MB、2400 万像素以内的图片。'):
-   '直接播放本机视频，不复制原文件。请保留原文件位置。';
+   image?(added?'已保存本机副本，切换页面后可调整布局。':'保留完整原图，默认铺满、无组件。支持 8 MB、2400 万像素以内的图片。'):
+   '默认全屏播放，不叠加组件。请保留原视频位置。';
  $('wallAction').textContent=scene&&job.id===row.id&&job.error?job.error:added?'可在页面库中勾选加入轮换。':
   scene&&job.busy?'可关闭窗口，转换会在后台继续。':'预览和添加都不会切换实屏。';
  for(const b of $('wallGrid').querySelectorAll('.wallPick'))b.setAttribute('aria-pressed',b.dataset.id===row?.id);
@@ -286,7 +285,7 @@ function initWall(){
   addingWall=true;$('addWall').disabled=true;
   if(row.folder){
    let issue='';
-   const res=await post({action:'addMaterial',id:row.id,layout:$('materialLayout').value,fit:$('materialFit').value},null,msg=>{issue=msg});
+   const res=await post({action:'addMaterial',id:row.id},null,msg=>{issue=msg});
    addingWall=false;
    if(!$('wallDialog').open)return;
    if(res){row.page=res.result;wallList()}

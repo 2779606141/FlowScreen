@@ -69,6 +69,7 @@ function layerInput(id,label,value,options,min=0,max=100){
   layerLast=performance.now();
   modifyLayer((s,l)=>{
    (field?l:s)[id]=val;
+   if(id==='height')s.zoom=Math.max(minZoom(s),s.zoom);
    if(id==='source')Object.assign(s,{panX:50,panY:50,zoom:100});
    if(id==='look'&&val==='badge'&&l.ink==='auto')l.ink='white';
    if(id==='look'&&layerKey==='clock'&&val==='badge'&&l.size>55)Object.assign(l,{size:27,shade:55})
@@ -99,8 +100,8 @@ function layerFields(spec){
   const input=(id,title,choices,min,max)=>layerInput(id,title,item[id]??spec[id],choices,min,max);
   if(focus){
    input('source','素材',layerMedia());
-   input('fit','适配方式',{cover:'铺满画框',contain:'完整显示'});
-   input('zoom','缩放',null,100,400);
+   framingButtons();
+   input('zoom','缩放',null,minZoom(spec),400);
    input('panX','水平取景');
    input('panY','垂直取景');
    input('height','画框高宽比',null,10,100);
@@ -126,15 +127,89 @@ function layerFields(spec){
   }
   input('opacity','不透明度',null,5,100);
  }
+ if(focus){
+  const minimum=minZoom(spec);
+  $('layer-zoom').min=minimum;
+  for(const b of $('frameFit').children){
+   const active=b.dataset.fit==='cover'?spec.fit==='cover'&&spec.zoom===100:spec.zoom<=minimum&&(spec.fit==='contain'||minimum<100);
+   b.setAttribute('aria-pressed',active)
+  }
+ }
  for(const el of $('layerInputs').querySelectorAll('input,select')){
   const id=el.id.slice(6);
-  const val=item[id]??spec[id];
+  const val=id==='zoom'?Math.max(minZoom(spec),spec.zoom):item[id]??spec[id];
   if(el.type==='range'&&el.matches(':active'))continue;
   el.value=String(val);
   if(el.type==='range'){
    el.nextElementSibling.value=val+'%';
    el.disabled=(id==='x'&&rect.width===100)||(id==='y'&&rect.height===100);
   }
+ }
+}
+function minZoom(spec){
+ if(spec.fit==='contain')return 100;
+ const aspect=state.aspect[spec.source]||state.videoAspects?.[spec.source]||(isScene(spec.source)?16/9:0);
+ if(!aspect)return 1;
+ const ratio=aspect*Math.round(4.8*spec.height)/480;
+ return Math.max(1,Math.floor(100*Math.min(ratio,1/ratio)+1e-7))
+}
+function framingButtons(){
+ const fit=document.createElement('div');fit.id='frameFit';
+ for(const [mode,label] of [['contain','完整显示'],['cover','铺满画框']]){
+  const b=document.createElement('button');b.textContent=label;b.dataset.fit=mode;
+  b.onclick=()=>modifyLayer(s=>Object.assign(s,{fit:mode,zoom:100,panX:50,panY:50}));
+  fit.append(b)
+ }
+ $('layerInputs').append(fit)
+}
+function renderStyles(spec){
+ const panel=$('stylePanel');
+ panel.hidden=!spec.source||selected==='music';
+ if(panel.hidden)return;
+ $('saveStyle').disabled=!spec.layers.media.on;
+ $('sceneLength').hidden=!isScene(selected);
+ if(isScene(selected))$('sceneLength').textContent='场景循环 '+(state.loops?.[selected]?.seconds||5)+' 秒 · 调整时长';
+ const entries=Object.entries(state.mediaTemplates||{}),list=$('savedStyles');
+ $('customStyles').hidden=!entries.length;
+ const sig=JSON.stringify(entries);
+ if(list.dataset.items!==sig){
+  const old=list.value;
+  list.replaceChildren(...entries.map(([id,name])=>new Option(name,id)));
+  if(state.mediaTemplates?.[old])list.value=old;
+  list.dataset.items=sig
+ }
+ const items=spec.order.filter(k=>spec.layers[k].on).sort().join(',');
+ const active=spec.height===100?(items==='media'?'plain':items==='clock,date,media'?'full':''):
+   spec.height===40&&items==='clock,cpu,gpu,media'?'band':'';
+ for(const b of $('layoutTemplates').children)b.setAttribute('aria-pressed',b.dataset.preset===active)
+}
+function initStyles(){
+ $('sceneLength').onclick=()=>$('editLength').click();
+ $('saveStyle').onclick=()=>{
+  const page=selected;
+  modal('保存为模板','<p>保存组件、样式、图层顺序和画框。套用时保留目标页的素材、缩放与取景位置。</p><input id="templateName" maxlength="24" placeholder="输入模板名称" aria-label="模板名称"><p id="templateProblem" role="status"></p>',async()=>{
+   const field=$('templateName'),name=field.value.trim(),problem=$('templateProblem');
+   if(!name){problem.textContent='请输入模板名称';field.focus();return}
+   const res=await post({action:'saveTemplate',id:page,name},null,msg=>problem.textContent=msg);
+   if(!res||field!==$('templateName'))return;
+   $('modal').close();$('savedStyles').value=res.result;notify('模板已保存 · '+name);
+  },'保存模板');
+  $('templateName').focus();
+  $('templateName').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();$('ok').click()}}
+ };
+ $('useStyle').onclick=()=>{
+  const template=$('savedStyles').value;
+  if(!template)return;
+  rememberLayout();layerKey='media';layerMode='crop';
+  post({action:'layout',id:selected,template},'已套用模板，可撤销')
+ };
+ $('deleteStyle').onclick=()=>{
+  const template=$('savedStyles').value;
+  if(!template)return;
+  modal('删除模板？','<p>删除「<strong id="removedName"></strong>」后，已经套用该模板的页面保持不变。</p>',()=>{
+   $('modal').close();return post({action:'deleteTemplate',template},'已删除模板')
+  },'删除模板');
+  $('removedName').textContent=state.mediaTemplates[template]
  }
 }
 function layoutView(){
@@ -158,7 +233,7 @@ function layoutView(){
  wallStream(frame,show?'/wall/live?id='+selected:null);
  const visible=spec.order.filter(k=>spec.layers[k].on).reverse();
  if(!visible.includes(layerKey))layerKey=visible[0]||'';
- $('layoutTemplates').hidden=!spec.source;
+ renderStyles(spec);
  $('layoutUndo').disabled=!layoutHistory.get(selected)?.length;
  const sig=JSON.stringify([selected,visible,layerKey,state.pages,spec.source]);
  if(sig!==listSignature){
@@ -197,6 +272,7 @@ function moveLayer(s,k,front){
  if(front)s.order.push(k);else s.order.unshift(k);
 }
 function initLayout(){
+ initStyles();
  $('layoutOpen').onclick=()=>{
   const spec=layoutSpec();
   if(spec)saveLayout({...spec,enabled:!spec.enabled});
@@ -262,8 +338,8 @@ function initLayout(){
   const old=d.s.layers[d.key],r=d.rect;
   const pos=(v,delta,size)=>size>=100?v:limit(v+delta*100/(100-size));
   // In contain mode unused space moves in the same direction as the pointer.
-  const ratio=(state.aspect[d.s.source]||16/9)*d.s.height/100;
-  const scale=(d.s.fit==='cover'?Math.max(1,1/ratio):Math.min(1,1/ratio))*d.s.zoom/100;
+  const ratio=(state.aspect[d.s.source]||state.videoAspects?.[d.s.source]||16/9)*Math.round(4.8*d.s.height)/480;
+  const scale=Math.max(Math.min(1,1/ratio),(d.s.fit==='cover'?Math.max(1,1/ratio):Math.min(1,1/ratio))*d.s.zoom/100);
   const pan=(v,delta,span)=>Math.abs(span)<.1?v:limit(v+delta*100/span);
   const next=d.crop?{panX:pan(d.s.panX,dx,r.width*(1-scale*ratio)),panY:pan(d.s.panY,dy,r.height*(1-scale))}:
     {x:pos(old.x,dx,r.width),y:pos(old.y,dy,r.height)};
@@ -278,7 +354,7 @@ function initLayout(){
   e.preventDefault();
   const delta=Math.sign(e.deltaY);
   modifyLayer((s,l)=>{
-   if(layoutCrop())s.zoom=Math.max(100,Math.min(400,s.zoom-delta*5));
+   if(layoutCrop())s.zoom=Math.max(minZoom(s),Math.min(400,Math.max(minZoom(s),s.zoom)-delta*5));
    else l.size=Math.max(20,Math.min(100,l.size-delta*2));
   },layerKey+'wheel');
  },{passive:false});

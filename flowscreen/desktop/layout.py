@@ -14,13 +14,17 @@ from .config import HOST
 
 CARDS = ("glass", "perf", "memory", "week", "ai", "multi")
 RANGES = {"x": (0, 100), "y": (0, 100), "size": (20, 100), "opacity": (5, 100)}
-FRAME = {"height": (10, 100), "zoom": (100, 400), "panX": (0, 100), "panY": (0, 100)}
+FRAME = {"height": (10, 100), "zoom": (1, 400), "panX": (0, 100), "panY": (0, 100)}
 
 
 def preset(page, style, kind="current", video=None, fit="cover"):
     media = page.startswith(("u", "v"))
     primary = "media" if media else page
-    full = kind == "full" or (kind == "current" and video is not None)
+    full = (
+        kind == "full"
+        or (kind == "plain" and media)
+        or (kind == "current" and video is not None)
+    )
     plain = kind == "plain"
     multi = page == "multi"
     layers = {}
@@ -165,11 +169,10 @@ def frame(pic, view):
     """Crop only visible source pixels, avoiding zoom-sized intermediate images."""
     w, h = pic.size
     height = view["frameHeight"]
-    scale = (
-        (min if view["fit"] == "contain" else max)(480 / w, height / h)
-        * view["zoom"]
-        / 100
-    )
+    # 100% uses the selected fit. Zooming out stops at the complete source.
+    contained = min(480 / w, height / h)
+    base = contained if view["fit"] == "contain" else max(480 / w, height / h)
+    scale = max(contained, base * view["zoom"] / 100)
     sw, sh = min(w, 480 / scale), min(h, height / scale)
     x = (w - sw) * view["x"] / 100
     y = (h - sh) * view["y"] / 100
@@ -298,7 +301,12 @@ def compose(spec, media, card, stamp, temps, size=(480, 480)):
         width = round(min(size) * item["size"] / 100)
         if key == "media":
             pic = resize(media, width)
-            if size[0] != size[1] and spec["fit"] == "cover" and spec["height"] == 100:
+            if (
+                size[0] != size[1]
+                and spec["fit"] == "cover"
+                and spec["zoom"] >= 100
+                and spec["height"] == 100
+            ):
                 pic = ImageOps.fit(
                     media,
                     tuple(round(n * item["size"] / 100) for n in size),

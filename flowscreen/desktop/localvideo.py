@@ -153,6 +153,7 @@ def choose(*, folder=False):
 def forget(key):
     if not w.LOCAL.fullmatch(key):
         raise ValueError("本地视频编号无效")
+    w.video_aspects.pop(key, None)
     for suffix in (".json", ".jpg"):
         (w.REFERENCES / (key + suffix)).unlink(missing_ok=True)
 
