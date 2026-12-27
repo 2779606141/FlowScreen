@@ -47,16 +47,16 @@ class Renderer:
             self.movie.close()
             self.movie = None
         if key in cfg.get("videos", {}):
+            options = cfg["videos"][key]["options"]
             if not self.movie:
                 self.movie_id = key
-                self.movie = wallpaper.Player(key)
+                self.movie = wallpaper.Player(key, options=options)
+            else:
+                self.movie.view = wallpaper.Player.framing(options)
             if self.movie.error or self.movie.image is None:
                 return wallpaper.message(self.movie.error or "正在打开视频…")
-            return wallpaper.compose(
-                self.movie.image,
-                cfg["videos"][key]["options"],
-                temperatures,
-                snap.stamp,
+            return wallpaper.overlay(
+                self.movie.image.copy(), options, temperatures, snap.stamp
             )
         if key == "multi":
             if CODEX:

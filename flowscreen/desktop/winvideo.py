@@ -1,6 +1,6 @@
 """Read only a local file's first video stream with Windows Media Foundation.
 
-Runs in a playback thread. No audio stream, player window or vendor dependency.
+Runs in a disposable worker. No audio stream, player window or vendor dependency.
 """
 
 import ctypes as c
@@ -24,6 +24,8 @@ VIDEO_TYPE = guid("73646976-0000-0010-8000-00aa00389b71")
 NV12 = guid("3231564e-0000-0010-8000-00aa00389b71")
 FRAME_SIZE = guid("1652c33d-d6b2-4012-b834-72030849a37d")
 STRIDE = guid("644b4e48-1e02-4516-b0eb-c01ca9d49ac6")
+LOW_LATENCY = guid("9c27891a-ed7a-40e1-88e8-b22727a024ee")
+DURATION = guid("6c990d33-bb8e-477a-8598-0d5d96fcd88a")
 
 
 def check(hr):
@@ -95,7 +97,7 @@ def picture(buf, shape):
 
 
 @contextmanager
-def attributes(mf, accelerated):
+def attributes(mf, accelerated, low_latency=True):
     if not accelerated:
         yield None
         return
@@ -121,13 +123,28 @@ def attributes(mf, accelerated):
         call(multi, 5, (U,), 1)
         check(mf.MFCreateDXGIDeviceManager(c.byref(token), c.byref(manager)))
         call(manager, 7, (P, U), device, token)
-        check(mf.MFCreateAttributes(c.byref(attrs), 2))
+        check(mf.MFCreateAttributes(c.byref(attrs), 3))
+        if low_latency:
+            call(attrs, 21, (P, U), LOW_LATENCY, 1)
         call(attrs, 27, (P, P), guid("ec822da2-e1e9-4b29-a0d8-563c719f5269"), manager)
         call(attrs, 21, (P, U), guid("0f81da2c-b537-4672-a8b2-a681b17307a3"), 1)
         yield attrs
 
 
-def frames(path, fps, accelerated=True, stop=None):
+def duration(reader, ole):
+    prop = (c.c_uint64 * 3)()
+    try:
+        call(reader, 12, (U, P, P), 0xFFFFFFFF, DURATION, prop)
+        if prop[0] & 0xFFFF in (20, 21):
+            return prop[1] / 10_000_000
+    except OSError:
+        pass
+    finally:
+        ole.PropVariantClear(prop)
+    return 0
+
+
+def frames(path, fps, accelerated=True, *, low_latency=True, repeat=None, info=None):
     """Yield (frame index, RGB image), skipping unneeded frames before transfer."""
     ole = c.WinDLL("ole32")
     mf = c.WinDLL("mfplat.dll")
@@ -137,7 +154,7 @@ def frames(path, fps, accelerated=True, stop=None):
         check(mf.MFStartup(0x20070, 0))
         try:
             with (
-                attributes(mf, accelerated) as attrs,
+                attributes(mf, accelerated, low_latency) as attrs,
                 interface() as reader,
                 interface() as fmt,
             ):
@@ -154,10 +171,12 @@ def frames(path, fps, accelerated=True, stop=None):
                     call(fmt, 22, (P, c.c_uint64), FRAME_SIZE, (sw << 32) + sh)
                 call(reader, 7, (U, P, P), VIDEO, None, fmt)
                 shape = dimensions(reader)
+                if info is not None:
+                    info["seconds"] = duration(reader, ole)
                 start = None
                 last = -1
                 offset = 0
-                while stop is None or not stop.is_set():
+                while True:
                     with interface() as sample:
                         flags, t = U(), I64()
                         call(
@@ -174,7 +193,9 @@ def frames(path, fps, accelerated=True, stop=None):
                         if flags.value & 1:
                             raise OSError("Video read error")
                         if flags.value & 2:
-                            if stop is None or last < 0:
+                            if last < 0:
+                                raise ValueError("Empty video")
+                            if repeat is None or not repeat(offset + last + 1):
                                 break
                             # Reuse the decoder and seek in the same source file.
                             zero = (c.c_uint64 * 3)(20, 0, 0)  # PROPVARIANT VT_I8

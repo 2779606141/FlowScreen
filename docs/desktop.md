@@ -33,7 +33,11 @@ The ZIP includes the Python runtime, Pillow and prebuilt display and keyboard he
 4. 播放时使用 Windows Media Foundation 直接读取 Steam 里的原视频，目标 15 FPS。优先使用硬件解码，软件解码可能增加 CPU 占用。需要系统安装相应的视频解码器。切到其他页面后释放播放器。关闭浏览器不影响实屏播放。
 5. FlowScreen 只保存订阅编号、页面名称和显示设置，收藏的编号保存在当前浏览器。视频不会复制或转码到磁盘。移除页面不会删除原文件或更改 Steam 订阅。若取消订阅导致原文件移除，需重新下载或从轮换列表移除该页。
 
+首轮播放仍需解码原分辨率的视频。实屏播放时，程序尝试把裁好的 480 × 480 背景帧用 JPEG 压缩后暂存在内存，细节可能略有损失。整段在 120 秒以内且能放进 48 MiB 帧缓存时，首轮结束后关闭解码进程，后续循环只读小帧。时间和温度仍实时绘制。更长或超出容量的视频继续直读原文件。缓存回放中重新取景会从头读取原片，切走后释放缓存和解码器，再次进入会重新解码。48 MiB 仅限制帧缓存，首轮解码和应用本身另占内存。
+
 Open **Wallpaper Engine** in the Windows page library to browse downloaded Steam Workshop MP4 videos, preview them silently and add references. Select the page to start full-screen playback. Drag to pan, adjust zoom and place clock and temperature widgets independently. This requires a compatible Windows Media Foundation decoder. No Steam credentials or additional media copies are needed. Removing a page leaves the original subscription untouched.
+
+The first pass decodes the original resolution. Clips up to 120 seconds that fit a 48 MiB frame cache can then loop from cropped 480 × 480 JPEG backgrounds in memory, with a possible small loss of detail. Widgets stay live. Larger clips keep streaming from the original. Reframing a cached loop restarts decoding. Leaving the page releases the cache and the decoder. The cache limit excludes decoder and application memory.
 
 ## Preview from source · 从源码独立预览
 

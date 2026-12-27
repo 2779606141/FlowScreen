@@ -57,6 +57,26 @@ class Desktop(unittest.TestCase):
         c.apply(dict(action="remove", id=key))
         self.assertNotIn(key, self.p.Controller().names)
 
+    def test_bounded_video_loop(self):
+        from flowscreen.desktop import wallpaper
+
+        loop = wallpaper.Loop()
+        self.addCleanup(loop.close)
+        loop.LIMIT = loop.BLOCK
+        frame = Image.new("RGB", (480, 480), "navy")
+        self.assertTrue(loop.add(0, frame))
+        index, block, start, end = loop.frames[0]
+        self.assertEqual(index, 0)
+        self.assertEqual(loop.decode(block, start, end).size, frame.size)
+        self.assertFalse(loop.add(wallpaper.FPS * loop.MAX_SECONDS, frame))
+        loop.used = loop.BLOCK
+        self.assertFalse(loop.add(1, frame))
+        self.assertEqual(len(loop.frames), 1)
+        loop.close()
+        self.assertTrue(block.closed)
+        self.assertFalse(loop.frames)
+        self.assertTrue(loop.add(0, frame))
+
     def test_workshop_reference_and_layout(self):
         from flowscreen.desktop import wallpaper
 

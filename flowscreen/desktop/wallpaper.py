@@ -2,16 +2,21 @@
 
 import io
 import json
+import mmap
 import os
 import re
+import subprocess
+import sys
 import threading
 import time
+from contextlib import closing
 from functools import lru_cache
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
 from .appearance import INK
+from .decoder import HEADER
 
 FPS = 15
 KEY = re.compile(r"v[0-9]{1,20}")
@@ -218,7 +223,10 @@ def widget(label, value, size, ink, shade):
 
 
 def compose(pic, options, temps, stamp):
-    output = crop(pic, options)
+    return overlay(crop(pic, options), options, temps, stamp)
+
+
+def overlay(output, options, temps, stamp):
     for key, value in zip(("clock", "cpu", "gpu"), (stamp, *temps)):
         pos = options[key]
         if pos < 0:
@@ -235,42 +243,184 @@ def compose(pic, options, temps, stamp):
     return output
 
 
-class Player:
-    """Keep only the most recent video frame. Release the reader on page changes."""
+class Loop:
+    """Bounded anonymous memory for scaled backgrounds, never sensor overlays."""
 
-    def __init__(self, key):
+    BLOCK = 1024 * 1024
+    LIMIT = 48 * BLOCK
+    MAX_SECONDS = 120
+
+    def __init__(self):
+        self.blocks = []
+        self.frames = []
+        self.used = 0
+
+    def close(self):
+        self.frames.clear()
+        for block in self.blocks:
+            block.close()
+        self.blocks.clear()
+        self.used = 0
+
+    def add(self, index, image, seconds=0):
+        if index >= FPS * self.MAX_SECONDS:
+            return False
+        with io.BytesIO() as buf:
+            image.save(buf, "JPEG", quality=87 if seconds > 60 else 91)
+            data = buf.getvalue()
+        if len(data) > self.BLOCK:
+            return False
+        if not self.blocks or self.used + len(data) > self.BLOCK:
+            if (len(self.blocks) + 1) * self.BLOCK > self.LIMIT:
+                return False
+            try:
+                self.blocks.append(mmap.mmap(-1, self.BLOCK))
+            except (OSError, MemoryError):
+                return False
+            self.used = 0
+        end = self.used + len(data)
+        self.blocks[-1][self.used : end] = data
+        self.frames.append((index, self.blocks[-1], self.used, end))
+        self.used = end
+        return True
+
+    @staticmethod
+    def decode(block, start, end):
+        with Image.open(io.BytesIO(block[start:end]), formats=("JPEG",)) as pic:
+            return pic.convert("RGB")
+
+
+class Player:
+    """Drop the decoder after one cacheable loop, or on leaving the page."""
+
+    def __init__(self, key, *, options=None):
         self.stop = threading.Event()
         self.image = None
         self.error = ""
+        self.process = None
+        self.view = self.framing(options) if options else None
+        self.replaying = False
         self.thread = threading.Thread(target=self.play, args=(key,), daemon=True)
         self.thread.start()
+
+    @staticmethod
+    def framing(options):
+        return {k: options[k] for k in ("x", "y", "zoom")}
 
     def close(self):
         self.stop.set()
         self.thread.join(timeout=0.45)
+        child = self.process
+        if child and child.poll() is None:
+            child.kill()
+            self.thread.join(timeout=0.3)
+        self.image = None
+
+    def show(self, index, image):
+        now = time.monotonic()
+        if self.start is None or abs(self.start + index / FPS - now) > 0.65:
+            self.start = now - index / FPS
+        if not self.stop.wait(max(0, self.start + index / FPS - now)):
+            self.image = image
+
+    def read(self, key, loop):
+        python = Path(sys.executable).with_name("python.exe")
+        child = subprocess.Popen(
+            [str(python), "-B", "-m", "flowscreen.desktop.decoder"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+        )
+        self.process = child
+        view = self.view
+        caching = view is not None
+        oversized = False
+        base = 0
+        try:
+            child.stdin.write(key.encode("ascii") + b"\n")
+            child.stdin.flush()
+            while not self.stop.is_set():
+                packet = child.stdout.read(HEADER.size)
+                if len(packet) != HEADER.size:
+                    raise OSError("Video reader stopped")
+                index, w, h, seconds = HEADER.unpack(packet)
+                if not w and not h:
+                    if caching and loop.frames and index > base and self.view == view:
+                        return index, index - base, view
+                    # A pan midway through the first pass invalidates that partial
+                    # crop. Keep reading the original and try again at the boundary.
+                    loop.close()
+                    view = self.view
+                    caching = view is not None and not oversized
+                    base = index
+                    child.stdin.write(b"+")
+                    child.stdin.flush()
+                    continue
+                if not (0 < w <= 1440 and 0 < h <= 1440 and min(w, h) <= 480):
+                    raise ValueError("Unexpected scaled size")
+                image = Image.frombytes("RGB", (w, h), child.stdout.read(w * h * 3))
+                current = self.view
+                if current is not None:
+                    image = crop(image, current)
+                self.show(index, image)
+                if caching and current != view:
+                    loop.close()
+                    caching = False
+                if caching and (
+                    seconds > loop.MAX_SECONDS
+                    or not loop.add(index - base, image, seconds)
+                ):
+                    oversized = True
+                    loop.close()
+                    caching = False
+        finally:
+            for pipe in (child.stdin, child.stdout):
+                try:
+                    pipe.close()
+                except OSError:
+                    pass
+            try:
+                child.wait(timeout=0.22)
+            except subprocess.TimeoutExpired:
+                child.kill()
+                child.wait()
+            self.process = None
+        return None
 
     def play(self, key):
-        from .winvideo import frames
-
         try:
             source = resolve(key)[0]
         except ValueError:
             self.error = "原视频不在本机，请检查订阅"
             return
-        for accelerated in (True, False):
-            if self.stop.is_set():
-                return
-            try:
-                start = None
-                for index, image in frames(source, FPS, accelerated, self.stop):
-                    now = time.monotonic()
-                    if start is None or abs(start + index / FPS - now) > 0.65:
-                        start = now - index / FPS
-                    if self.stop.wait(max(0, start + index / FPS - now)):
+        self.start = None
+        try:
+            with closing(Loop()) as loop:
+                while not self.stop.is_set():
+                    stamp = source.stat().st_mtime_ns
+                    result = self.read(key, loop)
+                    if not result:
                         return
-                    self.image = image
-                if self.stop.is_set():
-                    return
-            except (ValueError, OSError, RuntimeError, OverflowError):
-                continue
-        self.error = "视频解码失败，请尝试其他壁纸"
+                    offset, count, view = result
+                    self.replaying = True
+                    while (
+                        not self.stop.is_set()
+                        and self.view == view
+                        and source.stat().st_mtime_ns == stamp
+                    ):
+                        for index, block, start, end in loop.frames:
+                            if self.stop.is_set():
+                                return
+                            if self.view != view:
+                                break
+                            self.show(offset + index, loop.decode(block, start, end))
+                        offset += count
+                    self.replaying = False
+                    loop.close()
+                    self.start = None
+        except (ValueError, OSError, RuntimeError, OverflowError):
+            if not self.stop.is_set():
+                self.error = "视频解码失败，请检查订阅或尝试其他壁纸"
+        finally:
+            self.replaying = False
