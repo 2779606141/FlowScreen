@@ -10,6 +10,18 @@
 #layoutPane .light{margin-right:0;color:var(--blue)}
 #layoutPane .light:disabled{color:var(--mute)}
 #layerInputs{display:grid;min-width:0}
+#frameTools{display:grid;gap:9px;min-width:0}
+#frameTools .field{font-size:13px;gap:6px}
+#frameShortcuts,#frameSwatches{display:flex;align-items:center;gap:7px;margin-left:auto}
+#frameShortcuts button{background:#f3f5fa;color:#5a657a;border:1px solid transparent;font-size:12px;padding:4px 12px}
+#frameShortcuts button[aria-pressed=true]{border-color:#c8c8ff;background:var(--tint);color:var(--blue)}
+#frameTools .swatch{width:18px;height:18px;border-radius:50%;border:1px solid #0001}
+#frameTools .swatch[aria-pressed=true]{box-shadow:0 0 0 2px white,0 0 0 3px var(--blue)}
+#frameTools .colorPick{position:relative;margin-left:4px;display:flex;align-items:center;padding:4px 6px;border-radius:7px;border:1px solid var(--line);font:12px Consolas,monospace;color:#55607a;cursor:pointer}
+#frameTools .colorPick:focus-within{outline:2px solid #949cff}
+#frameTools #canvasColor{position:absolute;width:100%;height:100%;inset:0;opacity:0;cursor:pointer;margin:0}
+@media(max-width:420px){#frameTools .field{gap:4px}#frameSwatches{gap:6px}#frameTools .swatch{width:16px;height:16px}}
+
 #layerInputs .field{gap:8px;min-width:0;font-size:13px}
 #layerInputs input{min-width:0;flex:1;height:18px;accent-color:var(--blue);padding:0}
 #layerInputs output{font-size:12px;font-variant-numeric:tabular-nums;color:var(--mute);text-align:right;width:34px}
@@ -21,7 +33,20 @@
 #layoutPane .note{line-height:1.5;margin:0}
 #layoutPane .apply p{margin-top:10px}
 #layoutPane .apply{margin-top:auto}
-#imageChoice #uploadPic{width:min(100%,240px);height:180px;object-fit:contain;margin:8px auto}
+#imageDrop{width:100%;height:178px;border:1.5px dashed #bdc3ed;background:#f5f6ff;border-radius:14px;position:relative;overflow:hidden;margin-bottom:17px;color:#5148e5}
+#imageDrop>*{pointer-events:none}
+#imageDrop:hover,#imageDrop.dragging{background:#eceeff;border-color:#635cf1}
+#imageDrop.dragging{box-shadow:inset 0 0 0 3px #dedfff}
+.dropEmpty{display:grid;justify-items:center;gap:6px}
+.dropEmpty svg{width:38px;height:38px;margin-bottom:5px}
+.dropEmpty strong{font-size:14px;font-weight:600}.dropEmpty strong span{color:#53607b;font-weight:400}
+.dropEmpty small{color:#727b93;font-size:12px}
+#imageDrop.ready{background:#191e30;border:1px solid #222944}
+#imageDrop .replaceImage,#imageDrop.ready .dropEmpty{display:none}
+#imageDrop.ready .replaceImage{display:block;position:absolute;right:10px;bottom:10px;padding:5px 11px;border:1px solid #ffffff40;background:#171a2bcc;color:white;font-size:12px;border-radius:8px}
+#imageDrop #uploadPic{width:100%;height:100%;object-fit:contain;background:transparent;margin:0;border:0}
+#imageChoice .field{font-size:13px}#imageChoice #filename{width:69%;text-align:left}
+#filetip{margin-top:12px;font-size:12px}#filetip.invalid{color:#b33443}
 #stylePanel{display:grid;gap:8px;padding-bottom:12px;border-bottom:1px solid var(--line)}
 #stylePanel #saveStyle{padding:3px 0;gap:5px}
 #stylePanel #customStyles{display:flex;gap:5px;align-items:center}

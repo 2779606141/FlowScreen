@@ -350,11 +350,11 @@ class Player:
     @staticmethod
     def framing(options):
         fields = (
-            ("x", "y", "zoom", "fit", "frameHeight")
+            ("x", "y", "zoom", "fit", "frameHeight", "frameWidth", "background")
             if "frameHeight" in options
             else ("x", "y", "zoom")
         )
-        return {k: options[k] for k in fields}
+        return {k: options[k] for k in fields if k in options}
 
     def close(self):
         self.stop.set()

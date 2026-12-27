@@ -31,15 +31,15 @@ The ZIP includes the Python runtime, Pillow and prebuilt display and keyboard he
 
 - 点击预览或图层名称选中组件，拖动改变位置，滚轮调整宽度。可调不透明度、置顶、置底、隐藏。最近的修改可以撤销，刷新网页会清空撤销历史。
 - 从「添加组件」选择时间、日期、CPU、GPU、光带、性能、内存、日历或 AI 卡片。温度可以单独选择样式和配色。卡片可去除暗底，AI 多任务可隐藏内置时钟，另加独立时间。卡片内部的曲线、文字和任务行仍随卡片一起排版。
-- 从「添加组件」下方选取页面库中的图片、视频或已录制场景。每页可用一个媒体画框，同一素材可以在多页复用。选「调整取景」可拖动或缩放素材，选「移动画框」可调整外框。调整高宽比能在全屏与窄条之间过渡。原版视频仍按原有方式取景。
-- 全屏悬浮、经典光带、纯画面是三套起始组合，应用会重新安排当前页组件。沿用布局会尽可能保留目标页自己的素材和取景。删除被引用的素材前，请先在引用页隐藏或更换它。
+- 从「添加组件」下方选取页面库中的图片、视频或已录制场景。每页可用一个媒体画框，同一素材可以在多页复用。选「调整取景」可拖动或缩放素材，选「移动画框」可调整外框。画框宽度和高度分别按屏幕的百分比调整。铺满会按比例裁切，完整显示会保留素材的四边。原版视频仍按原有方式取景。
+- 经典光带默认把时间、CPU 和 GPU 温度透明叠加在全屏素材上。选中图片或视频图层，点「居中窄条」即可恢复黑底、宽 100%、高 40% 的原布局，也可以在「画布底色」选择预设色或点击色值自定义。全屏不透明的素材会遮住画布底色。
 - 新导入的图片会将完整源文件保存在本机配置目录，用于重新取景。旧版仅保存了裁切结果，需重新导入才能找回画外部分。移除图片会保留本机备份。视频引用和场景录制规则不变。
 
-Use **自由布局** above the preview to edit any desktop page. Select layers in the preview or list, drag to move and scroll to resize. Add one media source from the library and combine it with live cards or independent clock, date and temperature layers. Switch between cropping the source and moving its frame. Each page auto-saves separately from the classic layout. New image imports keep a local original for reframing. To recover pixels outside a legacy crop, import the original again.
+Use **自由布局** above the preview to edit any desktop page. Select layers in the preview or list, drag to move and scroll to resize. Add one media source from the library and combine it with live cards or independent clock, date and temperature layers. Adjust frame width and height independently without stretching the source. Choose a canvas color for uncovered areas. Classic Band overlays transparent widgets on full-screen media. Use 居中窄条 to restore the centered strip. Each page auto-saves separately from the classic layout. New image imports keep a local original for reframing. To recover pixels outside a legacy crop, import the original again.
 
 ## 素材库
 
-打开「页面库 → 素材库」。用「导入文件」单独选择图片或视频，也可以点「添加文件夹」选择多个本机目录。素材库会记住所选目录，包含子文件夹，只在窗口可见时每 8 秒刷新。每个目录最多列出 2,000 份素材，最多检查 25,000 个条目。隐藏文件、离线文件和链接会跳过。选择文件夹标签后点 × 可停止扫描，已有页面和原文件保留。
+打开「页面库 → 素材库」。用「导入文件」单独选择图片或视频，图片也可以拖入预览区，也可以点「添加文件夹」选择多个本机目录。素材库会记住所选目录，包含子文件夹，只在窗口可见时每 8 秒刷新。每个目录最多列出 2,000 份素材，最多检查 25,000 个条目。隐藏文件、离线文件和链接会跳过。选择文件夹标签后点 × 可停止扫描，已有页面和原文件保留。
 
 浏览素材不会切换水冷屏。点「加入页面库」后再点「切换到此页」。JPG、PNG、WebP 图片加入时保存本机副本，限制为 8 MB 和 2,400 万像素。视频引用原文件。检测到 Steam 库中的 Wallpaper Engine 程序时才显示订阅入口。
 
@@ -47,7 +47,7 @@ Use **自由布局** above the preview to edit any desktop page. Select layers i
 
 素材库预览保留完整画面。新加的图片、视频和场景上屏默认居中铺满，只显示素材。选中素材图层，在「调整取景」中拖动、滚轮缩放，或点「完整显示」「铺满画框」重新居中。完整显示会按比例保留所有边缘，长宽比不同时上下或左右会留空。
 
-在「画面样式」里选择「纯画面」「全屏悬浮」或「经典光带」。调好组件和图层后点「保存为模板」，输入名称。切到另一个素材页，选中保存的模板并点「套用」。模板包含画框、图层顺序、组件位置和外观，保存在本机的 media-templates.json。套用时保留目标素材、缩放和取景位置，可以撤销。删除模板不影响已套用的页面。现有页面保留原有布局，旧版页面可先点「自由布局」。
+在「画面样式」里选择「纯画面」「全屏悬浮」或「经典光带」。调好组件和图层后点「保存为模板」，输入名称。切到另一个素材页，选中保存的模板并点「套用」。模板包含画框、画布底色、图层顺序、组件位置和外观，保存在本机的 media-templates.json。套用时保留目标素材、缩放和取景位置，可以撤销。删除模板不影响已套用的页面。现有页面保留原有布局，旧版页面可先点「自由布局」。
 
 ### 本地视频与 Wallpaper Engine
 

@@ -187,9 +187,12 @@ class Renderer:
             if self.movie.error or media is None:
                 return wallpaper.message(self.movie.error or "正在打开视频…")
             # Until the decoder picks up the new framing, keep the wire frame square.
-            height = options.get("frameHeight", 480)
-            if media.size != (480, height):
-                media = media.resize((480, height))
+            frame_size = (
+                options.get("frameWidth", 480),
+                options.get("frameHeight", 480),
+            )
+            if media.size != frame_size:
+                media = media.resize(frame_size)
             if not spec:
                 if target:
                     background = ImageOps.fit(

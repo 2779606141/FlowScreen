@@ -1,6 +1,7 @@
 """Opt-in page compositions. All geometry is relative to a 480 px square."""
 
 import io
+import re
 import time
 import zipfile
 from functools import lru_cache
@@ -14,7 +15,7 @@ from .config import HOST
 
 CARDS = ("glass", "perf", "memory", "week", "ai", "multi")
 RANGES = {"x": (0, 100), "y": (0, 100), "size": (20, 100), "opacity": (5, 100)}
-FRAME = {"height": (10, 100), "zoom": (1, 400), "panX": (0, 100), "panY": (0, 100)}
+FRAME = {"height": (2, 100), "zoom": (1, 400), "panX": (0, 100), "panY": (0, 100)}
 
 
 def preset(page, style, kind="current", video=None, fit="cover"):
@@ -88,7 +89,8 @@ def preset(page, style, kind="current", video=None, fit="cover"):
         enabled=True,
         source=page if media else "",
         fit=fit,
-        height=100 if full or plain else 40,
+        height=100 if full or plain or kind == "band" else 40,
+        background="#000000",
         panX=options.get("x", 50),
         panY=options.get("y", 50),
         zoom=options.get("zoom", 100),
@@ -112,7 +114,23 @@ def validate(page, spec, sources):
             ):
                 raise ValueError("布局参数无效")
 
+    if isinstance(spec, dict) and "background" not in spec:
+        # Old height was a percentage of frame width, not screen height.
+        try:
+            width = spec["layers"]["media"]["size"]
+            ratio = spec["height"]
+            if (
+                type(width) is not int
+                or type(ratio) is not int
+                or not 10 <= ratio <= 100
+            ):
+                raise ValueError("旧版画框尺寸无效")
+            spec = dict(spec, background="#000000", height=round(width * ratio / 100))
+        except (KeyError, TypeError):
+            raise ValueError("旧版画框尺寸无效") from None
     check(spec, template, FRAME, {"fit": ("cover", "contain")})
+    if not re.fullmatch(r"#[0-9a-fA-F]{6}", spec["background"]):
+        raise ValueError("背景颜色无效")
     if not all(isinstance(k, str) for k in spec["order"]) or sorted(
         spec["order"]
     ) != sorted(template["order"]):
@@ -132,7 +150,16 @@ def validate(page, spec, sources):
             choices.update(
                 look=("badge", *OPTIONS["dial"]), ink=liveface.FIELDS["digits"]
             )
-        check(item, template["layers"][key], dict(RANGES, shade=(0, 100)), choices)
+        check(
+            item,
+            template["layers"][key],
+            dict(
+                RANGES,
+                size=(2, 100) if key == "media" else RANGES["size"],
+                shade=(0, 100),
+            ),
+            choices,
+        )
     if (spec["source"] or spec["layers"]["media"]["on"]) and spec[
         "source"
     ] not in sources:
@@ -156,37 +183,50 @@ def animated(spec):
 
 
 def framing(spec):
-    return dict(
+    view = dict(
         x=spec["panX"],
         y=spec["panY"],
         zoom=spec["zoom"],
         fit=spec["fit"],
         frameHeight=round(4.8 * spec["height"]),
     )
+    # Keep existing full-width cache keys. A solid fill only affects letterboxing.
+    width = round(4.8 * spec["layers"]["media"]["size"])
+    if width != 480:
+        view["frameWidth"] = width
+    bg = spec.get("background", "#000000")
+    if bg != "#000000" and (spec["fit"] == "contain" or spec["zoom"] < 100):
+        view["background"] = bg
+    return view
 
 
 def frame(pic, view):
     """Crop only visible source pixels, avoiding zoom-sized intermediate images."""
     w, h = pic.size
+    width = view.get("frameWidth", 480)
     height = view["frameHeight"]
     # 100% uses the selected fit. Zooming out stops at the complete source.
-    contained = min(480 / w, height / h)
-    base = contained if view["fit"] == "contain" else max(480 / w, height / h)
+    contained = min(width / w, height / h)
+    base = contained if view["fit"] == "contain" else max(width / w, height / h)
     scale = max(contained, base * view["zoom"] / 100)
-    sw, sh = min(w, 480 / scale), min(h, height / scale)
+    sw, sh = min(w, width / scale), min(h, height / scale)
     x = (w - sw) * view["x"] / 100
     y = (h - sh) * view["y"] / 100
     size = (max(1, round(sw * scale)), max(1, round(sh * scale)))
     out = pic.resize(
         size, Image.Resampling.BILINEAR, (x, y, min(w, x + sw), min(h, y + sh))
     )
-    if size == (480, height):
+    if size == (width, height):
         return out
-    canvas = Image.new("RGB", (480, height))
+    canvas = (
+        Image.new("RGBA", (width, height))
+        if out.mode == "RGBA"
+        else Image.new("RGB", (width, height), view.get("background", "#000000"))
+    )
     canvas.paste(
         out,
         (
-            round((480 - size[0]) * view["x"] / 100),
+            round((width - size[0]) * view["x"] / 100),
             round((height - size[1]) * view["y"] / 100),
         ),
     )
@@ -213,10 +253,10 @@ def picture(file):
             return im.crop((0, 144, 480, 320)).convert("RGB")
     with Image.open(source) as im:
         im.thumbnail((2400, 2400), Image.Resampling.LANCZOS)
-        rgba = ImageOps.exif_transpose(im).convert("RGBA")
-        out = Image.new("RGB", rgba.size)
-        out.paste(rgba, mask=rgba.getchannel("A"))
-        return out
+        pic = ImageOps.exif_transpose(im)
+        return pic.convert(
+            "RGBA" if "A" in pic.getbands() or "transparency" in pic.info else "RGB"
+        )
 
 
 def ribbon():
@@ -293,7 +333,7 @@ def resize(pic, width):
 
 
 def compose(spec, media, card, stamp, temps, size=(480, 480)):
-    out = Image.new("RGB", size)
+    out = Image.new("RGB", size, spec.get("background", "#000000"))
     for key in spec["order"]:
         item = spec["layers"][key]
         if not item["on"]:
@@ -305,6 +345,7 @@ def compose(spec, media, card, stamp, temps, size=(480, 480)):
                 size[0] != size[1]
                 and spec["fit"] == "cover"
                 and spec["zoom"] >= 100
+                and item["size"] == 100
                 and spec["height"] == 100
             ):
                 pic = ImageOps.fit(

@@ -544,7 +544,8 @@ class Controller:
             key = uuid.uuid4().hex
             # A reusable style contains no source identifier, path or crop.
             templates[key] = dict(
-                name=name, style={f: spec[f] for f in ("height", "layers", "order")}
+                name=name,
+                style={f: spec[f] for f in ("height", "layers", "order", "background")},
             )
         store(self.template_file, templates)
         self.templates = templates
@@ -655,6 +656,10 @@ class Controller:
                         raise ValueError("请选择可用的素材和模板")
                     # Keep the target page's own image/video and framing.
                     spec = dict(current, enabled=True)
+                    if "background" in entry["style"]:
+                        spec["background"] = entry["style"]["background"]
+                    else:
+                        spec.pop("background", None)
                     for field in ("height", "order", "layers"):
                         spec[field] = entry["style"][field]
                 elif "preset" in data:
@@ -668,8 +673,10 @@ class Controller:
                         self.videos.get(k, {}).get("options"),
                     )
                     if k in self.layouts:
-                        for field in ("fit", "panX", "panY", "zoom"):
+                        for field in ("fit", "panX", "panY", "zoom", "background"):
                             spec[field] = self.layouts[k][field]
+                    if kind == "band":
+                        spec.update(fit="cover", zoom=max(100, spec["zoom"]))
                 else:
                     spec = data["spec"]
                 spec = layout.validate(k, spec, self.videos.keys() | self.custom.keys())

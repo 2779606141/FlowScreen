@@ -38,7 +38,7 @@ function modifyLayer(edit,field){
 function layerRect(k,spec){
  const l=spec.layers[k],w=l.size;
  let ratio=0.4;
- if(k==='media')ratio=spec.height/100;
+ if(k==='media')return {left:(100-w)*l.x/100,top:(100-spec.height)*l.y/100,width:w,height:spec.height};
  if(k==='multi')ratio=1;
  if(k==='clock')ratio=l.look==='badge'?53/122:0.3;
  if(k==='date')ratio=96/360;
@@ -69,7 +69,7 @@ function layerInput(id,label,value,options,min=0,max=100){
   layerLast=performance.now();
   modifyLayer((s,l)=>{
    (field?l:s)[id]=val;
-   if(id==='height')s.zoom=Math.max(minZoom(s),s.zoom);
+   if(layerKey==='media'&&(id==='height'||id==='size'))s.zoom=Math.max(minZoom(s),s.zoom);
    if(id==='source')Object.assign(s,{panX:50,panY:50,zoom:100});
    if(id==='look'&&val==='badge'&&l.ink==='auto')l.ink='white';
    if(id==='look'&&layerKey==='clock'&&val==='badge'&&l.size>55)Object.assign(l,{size:27,shade:55})
@@ -89,6 +89,7 @@ function layerFields(spec){
  const focus=layoutCrop();
  $('layerTitle').textContent=layerName(layerKey);
  $('layoutFocus').hidden=layerKey!=='media';
+ frameTools(spec,item);
  [...$('layoutFocus').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===+!focus));
  const visible=spec.order.filter(k=>spec.layers[k].on);
  $('layerFront').disabled=layerKey===visible.at(-1);
@@ -98,15 +99,17 @@ function layerFields(spec){
   fieldSignature=sig;
   $('layerInputs').replaceChildren();
   const input=(id,title,choices,min,max)=>layerInput(id,title,item[id]??spec[id],choices,min,max);
+  if(layerKey==='media'){
+   input('size','画框宽度',null,2,100);
+   input('height','画框高度',null,2,100);
+  }
   if(focus){
    input('source','素材',layerMedia());
    framingButtons();
    input('zoom','缩放',null,minZoom(spec),400);
    input('panX','水平取景');
    input('panY','垂直取景');
-   input('height','画框高宽比',null,10,100);
   }else{
-   if(layerKey==='media')input('height','画框高宽比',null,10,100);
    if(item.clear!==undefined)input('clear','卡片背景',{true:'去除暗底',false:'保留原底'});
    if(layerKey==='multi')input('native','内置时钟',{true:'跟随场景',false:'隐藏'});
    if(layerKey==='clock')input('look','时间样式',{badge:'小号悬浮',...layerFonts});
@@ -120,7 +123,7 @@ function layerFields(spec){
     }
    }
    if(item.ink)input('ink','文字颜色',gauge&&item.look!=='badge'?{...layerColors,auto:'随指示器'}:layerColors);
-   input('size','宽度',null,20,100);
+   if(layerKey!=='media')input('size','宽度',null,20,100);
    input('x','水平位置');
    input('y','垂直位置');
    if(item.shade!==undefined)input('shade','底色浓度');
@@ -150,7 +153,7 @@ function minZoom(spec){
  if(spec.fit==='contain')return 100;
  const aspect=state.aspect[spec.source]||state.videoAspects?.[spec.source]||(isScene(spec.source)?16/9:0);
  if(!aspect)return 1;
- const ratio=aspect*Math.round(4.8*spec.height)/480;
+ const ratio=aspect*Math.round(4.8*spec.height)/Math.round(4.8*spec.layers.media.size);
  return Math.max(1,Math.floor(100*Math.min(ratio,1/ratio)+1e-7))
 }
 function framingButtons(){
@@ -179,15 +182,50 @@ function renderStyles(spec){
   list.dataset.items=sig
  }
  const items=spec.order.filter(k=>spec.layers[k].on).sort().join(',');
- const active=spec.height===100?(items==='media'?'plain':items==='clock,date,media'?'full':''):
-   spec.height===40&&items==='clock,cpu,gpu,media'?'band':'';
+ const active=items==='clock,cpu,gpu,media'?'band':items==='media'?'plain':items==='clock,date,media'?'full':'';
  for(const b of $('layoutTemplates').children)b.setAttribute('aria-pressed',b.dataset.preset===active)
 }
+function initFrameTools(){
+ const group=$('frameSwatches');
+ for(const [name,color] of [['纯黑','#000000'],['深灰','#242831'],['靛蓝','#222454'],['松绿','#123e3a'],['米白','#eee9dc']]){
+  const b=btn(name,'swatch','',()=>setCanvasColor(color));
+  b.style.backgroundColor=color;b.dataset.color=color;group.append(b)
+ }
+ const picker=$('canvasColor');
+ picker.oninput=()=>{if(performance.now()-layerLast>=75){layerLast=performance.now();setCanvasColor(picker.value)}};
+ picker.onchange=()=>setCanvasColor(picker.value);
+ for(const b of $('frameShortcuts').children)b.onclick=()=>{
+  const strip=b.dataset.frame==='strip';
+  modifyLayer((s,l)=>{
+   Object.assign(l,{size:100,x:50,y:50});
+   Object.assign(s,{height:strip?40:100,fit:'cover',zoom:Math.max(100,s.zoom)});
+   if(strip)s.background='#000000'
+  })
+ }
+}
+function setCanvasColor(color){
+ if(!inLayout()||layerKey!=='media'||layoutSpec().background===color)return;
+ modifyLayer(s=>s.background=color,'canvasColor')
+}
+function frameTools(spec,item){
+ const media=layerKey==='media';
+ $('frameTools').hidden=!media;
+ if(!media)return;
+ const color=spec.background.toLowerCase();
+ for(const b of $('frameSwatches').children)b.setAttribute('aria-pressed',b.dataset.color===color);
+ if(document.activeElement!==$('canvasColor'))$('canvasColor').value=color;
+ $('colorLabel').textContent=color.toUpperCase();
+ for(const b of $('frameShortcuts').children){
+  const strip=b.dataset.frame==='strip';
+  b.setAttribute('aria-pressed',item.size===100&&spec.height===(strip?40:100)&&(!strip||item.y===50))
+ }
+}
 function initStyles(){
+ initFrameTools();
  $('sceneLength').onclick=()=>$('editLength').click();
  $('saveStyle').onclick=()=>{
   const page=selected;
-  modal('保存为模板','<p>保存组件、样式、图层顺序和画框。套用时保留目标页的素材、缩放与取景位置。</p><input id="templateName" maxlength="24" placeholder="输入模板名称" aria-label="模板名称"><p id="templateProblem" role="status"></p>',async()=>{
+  modal('保存为模板','<p>保存组件、样式、图层顺序、画框尺寸和底色。套用时保留目标页的素材、缩放与取景位置。</p><input id="templateName" maxlength="24" placeholder="输入模板名称" aria-label="模板名称"><p id="templateProblem" role="status"></p>',async()=>{
    const field=$('templateName'),name=field.value.trim(),problem=$('templateProblem');
    if(!name){problem.textContent='请输入模板名称';field.focus();return}
    const res=await post({action:'saveTemplate',id:page,name},null,msg=>problem.textContent=msg);
@@ -254,15 +292,6 @@ function layoutView(){
   }
   add.disabled=add.options.length===1;
  }
- const copy=$('layoutCopy');
- const available=Object.keys(state.layouts).filter(k=>k!==selected);
- const copySig=JSON.stringify(available.map(k=>[k,state.pages[k]]));
- if(copy.dataset.list!==copySig){
-  copy.dataset.list=copySig;
-  copy.replaceChildren(new Option(available.length?'选择其他页面':'暂无其他布局',''));
-  for(const k of available)copy.add(new Option(state.pages[k],k));
-  copy.disabled=!available.length;
- }
  $('layoutNote').textContent=state.legacy?.includes(spec.source)?'旧图片只保留了中间区域。重新导入原图即可重新取景。':visible.length?'图层从前到后排列 · 点击名称编辑':'暂无可见图层，添加组件即可显示。';
  layerFields(spec);
  return true;
@@ -285,17 +314,6 @@ function initLayout(){
  for(const b of $('layoutTemplates').children)b.onclick=()=>{
   rememberLayout();layerKey='media';layerMode='crop';
   post({action:'layout',id:selected,preset:b.dataset.preset});
- };
- $('layoutCopy').onchange=e=>{
-  const from=state.layouts[e.target.value];e.target.value='';
-  if(!from)return;
-  modifyLayer(s=>{
-   const keep=s.source&&!from.source;
-   for(const k of s.order)if(!keep||k!=='media')s.layers[k]=structuredClone(from.layers[k]);
-   s.order=from.order.slice();
-   if(from.source)s.height=from.height;
-   if(!s.source&&from.source)for(const k of ['source','fit','panX','panY','zoom'])s[k]=from[k];
-  });
  };
  $('layerAdd').onchange=e=>{
   const key=e.target.value;e.target.value='';
@@ -338,7 +356,7 @@ function initLayout(){
   const old=d.s.layers[d.key],r=d.rect;
   const pos=(v,delta,size)=>size>=100?v:limit(v+delta*100/(100-size));
   // In contain mode unused space moves in the same direction as the pointer.
-  const ratio=(state.aspect[d.s.source]||state.videoAspects?.[d.s.source]||16/9)*Math.round(4.8*d.s.height)/480;
+  const ratio=(state.aspect[d.s.source]||state.videoAspects?.[d.s.source]||16/9)*Math.round(4.8*d.s.height)/Math.round(4.8*d.s.layers.media.size);
   const scale=Math.max(Math.min(1,1/ratio),(d.s.fit==='cover'?Math.max(1,1/ratio):Math.min(1,1/ratio))*d.s.zoom/100);
   const pan=(v,delta,span)=>Math.abs(span)<.1?v:limit(v+delta*100/span);
   const next=d.crop?{panX:pan(d.s.panX,dx,r.width*(1-scale*ratio)),panY:pan(d.s.panY,dy,r.height*(1-scale))}:
@@ -355,7 +373,10 @@ function initLayout(){
   const delta=Math.sign(e.deltaY);
   modifyLayer((s,l)=>{
    if(layoutCrop())s.zoom=Math.max(minZoom(s),Math.min(400,Math.max(minZoom(s),s.zoom)-delta*5));
-   else l.size=Math.max(20,Math.min(100,l.size-delta*2));
+   else if(layerKey==='media'){
+    const factor=Math.max(2/l.size,2/s.height,Math.min(100/l.size,100/s.height,1-delta*.04));
+    l.size=Math.round(l.size*factor);s.height=Math.round(s.height*factor);
+   }else l.size=Math.max(20,Math.min(100,l.size-delta*2));
   },layerKey+'wheel');
  },{passive:false});
 }

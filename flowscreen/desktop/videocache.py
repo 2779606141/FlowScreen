@@ -123,7 +123,7 @@ class Loop:
         if not OWNED.fullmatch(key + "-" + self.digest.hex() + ".loop"):
             raise ValueError("Invalid video key")
         self.temp = self.path.with_suffix(".part")
-        self.size = (480, view.get("frameHeight", 480))
+        self.size = (view.get("frameWidth", 480), view.get("frameHeight", 480))
         self.reader = self.writer = None
         self.count = self.capacity = 0
         self.last = -1

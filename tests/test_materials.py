@@ -138,3 +138,47 @@ class Materials(unittest.TestCase):
         ctrl.apply(dict(action="deleteTemplate", template=template))
         self.assertEqual(self.p.Controller().layouts["v123"], updated)
         self.assertEqual(self.p.Controller().templates, {})
+
+    def test_full_band_and_custom_frame(self):
+        from flowscreen.desktop import layout, wallpaper
+
+        c = self.p.Controller()
+        key = "v123"
+        c.add_movie(key, "Test")
+        spec = c.apply(dict(action="layout", id=key, preset="band"))["layouts"][key]
+        self.assertEqual(spec["height"], 100)
+        for widget in ("clock", "cpu", "gpu"):
+            self.assertTrue(spec["layers"][widget]["on"])
+            self.assertEqual(spec["layers"][widget]["shade"], 0)
+        src = Image.new("RGB", (640, 360), "#4578ab")
+        pic = layout.frame(src, layout.framing(spec))
+        composite = layout.compose(spec, pic, None, "12:34", (42, 58))
+        for y in [4, 235, 474]:
+            self.assertEqual(composite.getpixel((1, y)), (69, 120, 171))
+        spec = dict(spec, height=80, background="#123456")
+        spec["layers"]["media"]["size"] = 50
+        c.apply(dict(action="layout", id=key, spec=spec))
+        view = wallpaper.Player.framing(layout.framing(spec))
+        vid = wallpaper.crop(src, view)
+        self.assertEqual(vid.size, (240, 384))
+        result = layout.compose(spec, vid, None, "12:34", (42, 58))
+        self.assertEqual(result.getpixel((20, 220)), (18, 52, 86))
+        self.assertEqual(result.getpixel((240, 220)), (69, 120, 171))
+        fit = layout.frame(src, layout.framing(dict(spec, fit="contain")))
+        self.assertEqual(fit.getbbox(), (0, 0, 240, 384))
+        self.assertEqual(fit.getpixel((120, 30)), (18, 52, 86))
+        with self.assertRaises(ValueError):
+            layout.validate(key, dict(spec, background="invalid"), {key})
+        tid = c.apply(dict(action="saveTemplate", id=key, name="Extra"))["result"]
+        c.apply(dict(action="layout", id=key, preset="plain"))
+        c = self.p.Controller()
+        restored = c.apply(dict(action="layout", id=key, template=tid))["layouts"][key]
+        self.assertEqual(restored["background"], "#123456")
+        self.assertEqual(restored["height"], 80)
+        self.assertEqual(restored["layers"]["media"]["size"], 50)
+        old = dict(spec, height=40)
+        old.pop("background")
+        migrated = layout.validate(key, old, {key})
+        self.assertEqual(migrated["height"], 20)
+        self.assertEqual(migrated["background"], "#000000")
+        self.assertEqual(layout.validate(key, migrated, {key}), migrated)

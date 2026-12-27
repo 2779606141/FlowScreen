@@ -30,7 +30,7 @@
 <div class="group">
 <div id="stylePanel" hidden>
  <div class="heading"><h3>画面样式</h3><button class="light" id="saveStyle"><i data-i="save"></i>保存为模板</button></div>
- <div class="segments" id="layoutTemplates"><button data-preset="plain" title="只显示素材">纯画面</button><button data-preset="full" title="全屏素材、时间和日期">全屏悬浮</button><button data-preset="band" title="中间素材、时间和双温度">经典光带</button></div>
+ <div class="segments" id="layoutTemplates"><button data-preset="plain" title="只显示素材">纯画面</button><button data-preset="full" title="全屏素材、时间和日期">全屏悬浮</button><button data-preset="band" title="全屏素材上叠加时间和双温度">经典光带</button></div>
  <div id="customStyles" hidden><select id="savedStyles" aria-label="我的模板"></select><button class="light" id="useStyle">套用</button><button class="icon" id="deleteStyle" aria-label="删除模板" title="删除所选模板" data-i="trash"></button></div>
  <button class="light" id="sceneLength" hidden>调整场景时长</button>
 </div>
@@ -41,9 +41,13 @@
 <div class="group second" id="layerFields">
 <div class="heading"><h3 id="layerTitle"></h3><div><button class="light" id="layerFront">置顶</button><button class="light" id="layerBack">置底</button><button class="light" id="layerHide">隐藏</button></div></div>
 <div id="layoutFocus" class="segments"><button>调整取景</button><button>移动画框</button></div>
+<div id="frameTools" hidden>
+ <div class="field"><span>画框尺寸</span><div id="frameShortcuts"><button data-frame="full">全屏</button><button data-frame="strip" title="宽 100%、高 40%、黑色底">居中窄条</button></div></div>
+ <div class="field"><span>画布底色</span><div id="frameSwatches"></div><label class="colorPick" title="自定义底色"><input type="color" id="canvasColor" aria-label="自定义画布底色"><span id="colorLabel"></span></label></div>
+</div>
 <div id="layerInputs"></div>
 </div>
-<div class="apply"><label class="field">沿用布局<select id="layoutCopy"></select></label><p class="note">本页独立保存 · 切回原版仍保留自由布局</p></div>
+
 </section>
 <section class="settings pane" id="videoPane" hidden>
 <div class="heading"><h2><i data-i="tune"></i><span id="wallKind">全屏视频</span></h2><button id="resetVideo" class="light"><i data-i="undo"></i>重置</button></div>
