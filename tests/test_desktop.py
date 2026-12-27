@@ -57,6 +57,42 @@ class Desktop(unittest.TestCase):
         c.apply(dict(action="remove", id=key))
         self.assertNotIn(key, self.p.Controller().names)
 
+    def test_workshop_reference_and_layout(self):
+        from flowscreen.desktop import wallpaper
+
+        root = self.p.RES / "steam"
+        folder = root / "123"
+        folder.mkdir(parents=True)
+        src = folder / "source.mp4"
+        src.write_bytes(b"fixture")
+        project = folder / "project.json"
+        project.write_text(
+            json.dumps({"type": "video", "file": src.name, "title": "Loop"})
+        )
+        with patch.object(wallpaper, "libraries", return_value=[root]):
+            self.assertEqual(wallpaper.catalog(), [{"id": "v123", "name": "Loop"}])
+            self.assertIsNone(wallpaper.project(root, "../123"))
+            self.assertIsNone(wallpaper.local_file(folder, "../escape.mp4", {".mp4"}))
+            c = self.ctrl
+            c.apply({"action": "addVideo", "id": "v123"})
+            self.assertEqual(c.mode, "glass")
+            self.assertNotIn("v123", c.order)
+            custom = dict(wallpaper.DEFAULT, clock=-1, cpu=-1, gpu=-1, x=100)
+            c.apply({"action": "video", "id": "v123", "options": custom})
+            self.assertEqual(self.p.Controller().videos["v123"]["options"], custom)
+            with self.assertRaises(ValueError):
+                wallpaper.checked(dict(custom, zoom=0))
+            with self.assertRaises(ValueError):
+                wallpaper.checked(dict(custom, cpu=1, gpu=1))
+            sample = Image.new("RGB", (960, 480), "red")
+            sample.paste("navy", (480, 0, 960, 480))
+            pure = wallpaper.compose(sample, custom, (44, 48), "12:34")
+            self.assertEqual(pure.size, (480, 480))
+            self.assertEqual(pure.getcolors(), [(480 * 480, (0, 0, 128))])
+            c.apply({"action": "remove", "id": "v123"})
+            self.assertEqual(src.read_bytes(), b"fixture")
+            self.assertFalse(self.p.MEDIA.exists())
+
     def test_presets_and_scenes(self):
         from flowscreen.desktop import multitask
 

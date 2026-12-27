@@ -303,6 +303,7 @@ def work(*, ready=None, stopped=None):
                 log("Sender still closing")
         game_keys.close()
         if server:
+            server.closing.set()
             server.shutdown()
             server.server_close()
         log("stopped")

@@ -676,9 +676,9 @@ class Preview:
                 im = Image.frombytes("RGB", (480, 480), mem[20:])
                 if mem[:16] != header:
                     return None
-                if Image.frombytes("RGB", (480, 192), band, "raw", "BGRX") != im.crop(
-                    (0, 144, 480, 336)
-                ):
+                if band is not None and Image.frombytes(
+                    "RGB", (480, 192), band, "raw", "BGRX"
+                ) != im.crop((0, 144, 480, 336)):
                     return None
                 return im
         except (ValueError, OSError):

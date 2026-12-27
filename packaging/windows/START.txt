@@ -16,6 +16,9 @@ FlowScreen Desktop  |  Windows x64
 7. 如需登录后静默启动，可把 FlowScreen.exe 的快捷方式放入 shell:startup，
    在快捷方式目标末尾加空格和 --background。退出快捷方式可用 --exit。
 
+8. 点页面库中的 Wallpaper Engine，预览已下载的 MP4，加入后再切换。
+   全屏视频直接读取 Steam 原文件。可拖动取景、调整时间和温度组件。
+
 Extract the entire ZIP and double-click FlowScreen.exe. The Chinese-language desktop
 panel opens in the default browser. Right-click the purple system tray icon for
 optional USB, Codex access or Exit. Closing the browser leaves the app running.

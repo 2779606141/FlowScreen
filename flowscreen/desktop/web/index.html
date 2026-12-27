@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN" data-build="__FLOW_BUILD__"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>FlowScreen · 水冷屏控制台</title><link rel="icon" href="/logo.svg"><link rel="stylesheet" href="/style.css?v=__FLOW_BUILD__"><script defer src="/app.js?v=__FLOW_BUILD__"></script></head>
+<title>FlowScreen · 水冷屏控制台</title><link rel="icon" href="/logo.svg"><link rel="stylesheet" href="/style.css?v=__FLOW_BUILD__"><link rel="stylesheet" href="/wall.css?v=__FLOW_BUILD__"><script defer src="/wall.js?v=__FLOW_BUILD__"></script><script defer src="/app.js?v=__FLOW_BUILD__"></script></head>
 <body>
 <header><div class="wrap top"><img src="/logo.svg" alt="" width="36"><strong>FlowScreen</strong><span class="sub">水冷屏控制台</span><div id="status" class="spacer">连接中…</div><button class="icon" id="help" title="使用说明" aria-label="使用说明" data-i="help"></button>
 <button id="exit" hidden title="退出 FlowScreen" aria-label="退出程序"><i data-i="power"></i><span>退出程序</span></button></div></header>
@@ -8,6 +8,7 @@
 <main class="wrap">
 <section class="library pane">
 <div class="heading"><h2><i data-i="library"></i>页面库</h2><button id="import" class="light" title="从本机导入图片"><i data-i="plus"></i>导入</button></div>
+<button id="workshop" disabled><i data-i="movie"></i>Wallpaper Engine <span>订阅视频</span><i data-i="right"></i></button>
 <div class="segments" id="tabs"><button id="all"></button><button id="rotation"></button></div>
 <div class="rows" id="rows"></div>
 <p class="tip" id="listTip"></p>
@@ -17,10 +18,30 @@
 <section class="center">
 <div class="heading"><h2 id="previewLabel">屏幕预览</h2><button id="backToLive" class="follow" hidden>返回实屏</button><span class="resolution">480 × 480</span></div>
 <div class="stage"><div class="frame"><div class="screen">
+<img id="wallFrame" hidden alt="全屏视频预览">
 <video id="glass" src="/glass.mp4" muted playsinline loop preload="none"></video><img id="strip" alt=""><img id="face" hidden alt="时钟与温度预览"><img id="multiFrame" hidden alt="AI 多任务实时预览"></div></div></div>
 <div class="deck"><button class="icon" id="prev" aria-label="上一页" data-i="left"></button><div><h1 id="title">加载中…</h1><div id="dots"></div></div><button class="icon" id="next" aria-label="下一页" data-i="right"></button></div>
 <div id="sync" role="status">正在连接</div>
 <p class="note" id="hint"></p>
+</section>
+<section class="settings pane" id="videoPane" hidden>
+<div class="heading"><h2><i data-i="tune"></i>全屏视频</h2><button id="resetVideo" class="light"><i data-i="undo"></i>重置</button></div>
+<div class="group">
+<label class="field">页面名称<input id="wallName" maxlength="32"></label>
+<h3>取景</h3>
+<label class="field">缩放<input type="range" min="100" max="200" id="wZoom"><output id="wRatio"></output></label>
+<label class="field">水平<input type="range" min="0" max="100" id="wX"><output id="wLeft"></output></label>
+<label class="field">垂直<input type="range" min="0" max="100" id="wY"><output id="wTop"></output></label>
+<p class="note">等比铺满屏幕。放大后可向任意方向移动。</p>
+</div>
+<div class="group second">
+<div class="heading"><h3>小组件</h3><button class="light" id="noWidgets">纯视频</button></div>
+<div id="widgetList"></div>
+<div class="field">字号<div id="wSize" class="segments"><button>小</button><button>中</button><button>大</button></div></div>
+<label class="field">文字颜色<select id="wInk"><option value="white">纯白</option><option value="ice">冰蓝</option><option value="mint">薄荷</option></select></label>
+<label class="field">底色浓度<input type="range" min="0" max="100" step="5" id="wShade"><output id="wPercent"></output></label>
+</div>
+<p class="note">本页独立保存 · 原文件直读 · 静音循环</p>
 </section>
 <section class="settings pane" id="classic">
 <div class="heading"><h2><i data-i="tune"></i>本页外观</h2><button class="light" id="reset" title="恢复本页默认外观"><i data-i="undo"></i>重置</button></div>
@@ -55,5 +76,20 @@
 </main>
 <dialog id="modal"><div class="heading"><h2 id="modalTitle"></h2><button id="close" class="icon" data-i="x" aria-label="关闭"></button></div><div id="content"></div><div id="actions"><button id="cancelExit" hidden>取消</button><button class="primary" id="ok">知道了</button></div></dialog>
 <section id="stopped" hidden role="status"><img src="/logo.svg" width="48" alt=""><h2>正在退出 FlowScreen…</h2><p>请稍候，正在停止后台程序。</p></section>
+<dialog id="wallDialog">
+<div class="heading"><h2><i data-i="movie"></i>Wallpaper Engine</h2><button id="wallClose" class="icon" aria-label="关闭订阅视频" data-i="x"></button></div>
+<div class="wallTools"><input id="wallSearch" type="search" placeholder="搜索标题或订阅编号" aria-label="搜索视频"><select id="wallFilter" aria-label="筛选视频"><option value="all">全部视频</option><option value="star">我的收藏</option><option value="added">已加入</option></select><button id="wallReload" class="light"><i data-i="undo"></i>刷新</button></div>
+<div id="wallCount" class="note" role="status"></div>
+<div class="wallBrowser">
+<div id="wallGrid"></div>
+<aside id="wallDetails">
+<div id="wallSample"><img alt="" id="sampleImage" hidden><span id="sampleHint">选择视频，在这里预览</span></div>
+<strong id="sampleName"></strong>
+<p class="note">直接读取本机 MP4，不复制文件。取消订阅或删除源文件后，将无法播放。</p>
+<button class="primary" id="addWall" disabled>加入页面库</button>
+<p class="note" id="wallAction">预览和添加都不会切换实屏。</p>
+</aside>
+</div>
+</dialog>
 <div id="toast" role="status" hidden></div>
 </body></html>

@@ -25,6 +25,16 @@ The ZIP includes the Python runtime, Pillow and prebuilt display and keyboard he
 | 运行 | 玻璃动画 15 FPS，指标约每秒更新一次，当前进程内保留 61 个性能采样点 |
 | 电源 | 监听系统显示器状态，兼容已有的休眠与离家关屏联动 |
 
+## Wallpaper Engine · 全屏视频
+
+1. 打开「页面库 → Wallpaper Engine」，按标题或订阅编号搜索，点星标收藏。每次打开都会重新读取本机 Steam 库，也能手动刷新。只列出已下载的 MP4 视频项目。场景和网页壁纸需要各自的渲染环境。
+2. 点缩略图可静音预览，点「加入页面库」保存引用。两步都不切换实屏。点「切换到此页」才会显示视频。勾选页面后可用右 Ctrl 和方向键切换。
+3. 默认按比例裁切铺满 480 × 480。拖动预览或调节缩放和偏移量取景。可以单独设置时间、CPU 和 GPU 温度的位置，也可点击「纯视频」。原有玻璃光带页保持独立。
+4. 播放时使用 Windows Media Foundation 直接读取 Steam 里的原视频，目标 15 FPS。优先使用硬件解码，软件解码可能增加 CPU 占用。需要系统安装相应的视频解码器。切到其他页面后释放播放器。关闭浏览器不影响实屏播放。
+5. FlowScreen 只保存订阅编号、页面名称和显示设置，收藏的编号保存在当前浏览器。视频不会复制或转码到磁盘。移除页面不会删除原文件或更改 Steam 订阅。若取消订阅导致原文件移除，需重新下载或从轮换列表移除该页。
+
+Open **Wallpaper Engine** in the Windows page library to browse downloaded Steam Workshop MP4 videos, preview them silently and add references. Select the page to start full-screen playback. Drag to pan, adjust zoom and place clock and temperature widgets independently. This requires a compatible Windows Media Foundation decoder. No Steam credentials or additional media copies are needed. Removing a page leaves the original subscription untouched.
+
 ## Preview from source · 从源码独立预览
 
 Install on Windows x64 from the project folder using Python 3.10+ with Pillow, Windows fonts including Microsoft YaHei and Bahnschrift, and the .NET Framework 4.x compiler for native builds. The preview command requires no compiler.

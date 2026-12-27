@@ -1,6 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const paths={
+ movie:'M3 5h18v14H3zM10 9l5 3-5 3z',
  power:'M12 2v10M6.3 5.6a9 9 0 1 0 11.4 0',
  library:'M4 4v16M9 4v16M14 5l5-1 3 15-5 1z',
  help:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 4.5 2.6Q12 12.5 12 14M12 17h.01',
@@ -223,16 +224,20 @@ function showDemo(){
 
 function styles(){
  const multi=selected==='multi';
- for(const el of document.querySelectorAll('[data-temperature]'))el.hidden=multi;
+ const movie=!!state.videos?.[selected];
+ for(const el of document.querySelectorAll('[data-temperature]'))el.hidden=multi||movie;
  document.body.dataset.page=selected;
- $('scenes').hidden=!multi;$('classic').hidden=multi;
+ $('scenes').hidden=!multi;$('classic').hidden=multi||movie;
+ wallView(movie);
  if(!multi || scenePin===null){$('previewLabel').textContent='屏幕预览';$('backToLive').hidden=true;}
  if(multi)sceneUI();else{scenePin=null;demoEvent='';demoPage=0}
- $('face').hidden=multi;
- if(multi){
+ $('face').hidden=multi||movie;
+ $('multiFrame').hidden=!multi;
+ if(multi||movie){
   $('strip').hidden=true;
   $('glass').pause();$('glass').hidden=true;
- }else $('multiFrame').hidden=true;
+ }
+ if(movie)return;
  for(const k of ['temp','clock','digits'])$(k).value=draft[k];
  for(const k of ['ink','dial','size','scale','palette'])for(const b of $(k).children)b.setAttribute('aria-pressed',b.dataset.val===String(draft[k]));
  $('scheme').textContent=palettes[draft.palette][0];
@@ -260,7 +265,7 @@ function rows(){
  const key=JSON.stringify([rot,state.pages,state.mode,state.order,state.first,state.online,state.generation===state.ack,selected]);
  if(key!==rowsKey){
  rowsKey=key;
- $('copy').replaceChildren(new Option('从其他页面复制…',''),...Object.keys(state.pages).filter(k=>k!==selected && k!=='multi').map(k=>new Option(state.pages[k],k)));
+ $('copy').replaceChildren(new Option('从其他页面复制…',''),...Object.keys(state.pages).filter(k=>k!==selected && k!=='multi'&&!state.videos?.[k]).map(k=>new Option(state.pages[k],k)));
  $('all').innerHTML='全部 <small>'+Object.keys(state.pages).length+'</small>';$('rotation').innerHTML='轮换中 <small>'+state.order.length+'</small>';
  $('all').setAttribute('aria-pressed',!rot);$('rotation').setAttribute('aria-pressed',rot);
  $('listTip').textContent=rot?'拖动或点击箭头调整切换顺序':'勾选页面，加入快捷键轮换';
@@ -274,12 +279,13 @@ function rows(){
    r.ondrop=e=>{e.preventDefault();r.classList.remove('over');if(drag&&drag!==k)move(drag,i);drag=null};r.ondragend=()=>{drag=null;r.classList.remove('over')};
   }
   const item=btn('显示'+name,'choose','<img alt="" class="thumb"><span class="name"></span>',()=>choose(k));
-  item.firstChild.src='/strip?id='+encodeURIComponent(k);item.lastChild.textContent=name;
+  item.firstChild.src=(state.videos?.[k]?'/wall/thumb?id=':'/strip?id=')+encodeURIComponent(k);item.lastChild.textContent=name;
   if(state.mode===k&&['Flow480','simulator'].includes(state.online)&&state.generation===state.ack)item.insertAdjacentHTML('beforeend','<span class="live" title="当前显示"></span>');
   r.append(item);
   if(rot){
    for(const d of [-1,1]){const a=btn((d<0?'上移':'下移')+name,'icon',icon(d<0?'up':'down'),()=>move(k,i+d));a.disabled=i+d<0||i+d>=list.length;r.append(a)}
   }else{
+   if(state.videos?.[k]&&!on&&k!==state.mode)r.append(btn('移除'+name,'icon',icon('trash'),()=>modal('移除视频页面','<p>只移除本页和组件设置，保留 Steam 订阅和原视频。</p>',()=>{$('modal').close();post({action:'remove',id:k},'已移出页面库')},'移除')));
    if(k.startsWith('u')&&!on&&k!==state.mode)r.append(btn('移除'+name,'icon',icon('trash'),()=>modal('移除图片','<p>将从页面库移除此素材，本机原图保留。</p>',()=>{$('modal').close();post({action:'remove',id:k},'已移出页面库')},'移除')));
    const add=btn((on?'移出轮换 · ':'加入轮换 · ')+name,'check',on?icon('check'):'',()=>playlist(on?state.order.filter(x=>x!==k):[...state.order,k]));
    add.setAttribute('aria-pressed',on);r.append(add)
@@ -329,6 +335,14 @@ function render(){
  const frame=selected==='multi'?$('multiFrame'):$('strip');
  const direct=['Flow480','simulator'].includes(state.online),synced=direct&&state.generation===state.ack&&state.mode===selected&&!pending;
  $('title').textContent=state.pages[selected];
+ if(state.videos?.[selected]){
+  $('status').classList.toggle('on',synced);
+  $('status').textContent=state.sleeping?'实屏已熄屏':direct?(state.online==='simulator'?'本机预览':'USB 直连')+' · 全屏视频':'实屏未连接';
+  $('sync').classList.toggle('ok',synced);
+  $('sync').textContent=pending?'正在保存…':state.sleeping?'亮屏后恢复播放':synced?(state.online==='simulator'?'本机预览已更新':'已发送到水冷屏'):'等待画面…';
+  $('hint').textContent='Wallpaper Engine · 全屏循环 · 拖动画面调整取景';
+  lastId='';return
+ }
  if(selected==='multi' && scenePin!==null){
   $('status').classList.toggle('on',direct&&!state.error);
   $('status').textContent=state.sleeping?'Flow480 · 已熄屏':direct?(state.online==='simulator'?'本机预览 · ':'USB 直连 · ')+state.pages[state.mode]:'独立程序未连接';
@@ -408,4 +422,5 @@ async function refresh(){
  }catch{if(id===serial){lastState='';warning('快捷键助手未连接，正在重连…');$('status').classList.remove('on');$('status').textContent='连接中…';$('sync').textContent='连接中…'}}
 }
 document.addEventListener('visibilitychange',()=>{if(!exiting){video();refresh()}});
+initWall();
 refresh();const poll=setInterval(refresh,650);

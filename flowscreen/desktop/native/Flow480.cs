@@ -242,7 +242,7 @@ class Flow480 {
       int c=Cpu(),g=Gpu();if((cpu<0)!=(c<0))Log("CPU sensor "+c);
       cpu=c;gpu=g;poll=now+990;fresh=true;
      }
-     if(fresh){
+     if(fresh || page.StartsWith("v",StringComparison.Ordinal)){
       long requested=ConfigStamp();
       string prior=page;
       if(!Render()){Thread.Sleep(400);continue;}
@@ -273,7 +273,8 @@ class Flow480 {
       sent=0;report=now+(now<9000?2000:now<180000?10000:90000);start=now;
      }
      now=timer.ElapsedMilliseconds;
-     next=page!="glass"?poll:((now*15/1000+1)*1000+14)/15;
+     next=page=="glass" || page.StartsWith("v",StringComparison.Ordinal)
+          ? ((now*15/1000+1)*1000+14)/15 : poll;
     }
    }
   }finally{

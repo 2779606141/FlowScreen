@@ -1,0 +1,45 @@
+#workshop{padding:11px 10px;border:1px solid #dbddf8;background:linear-gradient(110deg,#f2f4ff,#f9faff);color:#443ec4;margin-top:12px;font-weight:600;font-size:13px}
+#workshop span{font-weight:400;font-size:12px;color:#727b99;margin-left:auto}
+#workshop:hover{border-color:#9794ff}
+#workshop svg{width:16px}
+#workshop+#tabs{margin:12px 0}
+#wallDialog{max-width:min(95vw,980px);max-height:94vh}
+.wallTools{display:flex;gap:12px;align-items:center;margin:18px 0 10px}
+.wallTools input{flex:1}.wallTools select{width:115px}.wallTools button{margin:0}
+#wallCount{margin:0 0 16px;text-align:left}
+.wallBrowser{display:grid;grid-template-columns:minmax(0,1fr) 265px;gap:22px}
+#wallGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(144px,1fr));gap:12px;padding:2px 9px 4px 2px;height:min(58vh,555px);min-height:384px;align-content:start;overflow:auto;scrollbar-width:thin}
+.wallCard{position:relative;min-width:0}
+.wallPick{display:block;padding:5px;width:100%;border:1px solid var(--line);border-radius:13px;text-align:left}
+.wallPick img{display:block;background:#eef1fb;width:100%;aspect-ratio:1.65;object-fit:cover;border-radius:9px}
+.wallPick span{display:block;padding:8px 5px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+.wallPick:hover,.wallPick[aria-pressed=true]{background:var(--tint);border-color:#837aff;color:#443ec4}
+.wallCard .star,.wallCard small{position:absolute;top:11px;background:#101329b8;color:white}
+.wallCard .star{right:11px;height:28px;width:28px;font-size:19px;border-radius:50%}
+.wallCard .star:hover,.wallCard .star[aria-pressed=true]{color:#ffcf62}
+.wallCard small{left:11px;font-size:11px;border-radius:6px;padding:3px 6px;pointer-events:none}
+#wallSample{aspect-ratio:1;background:linear-gradient(145deg,#181d33,#313857);border-radius:16px;display:grid;place-items:center;color:#c3c9e3;font-size:13px;overflow:hidden}
+#wallSample img{display:block;width:100%}
+#sampleName{display:block;font-size:15px;margin:12px 0 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#wallDetails{min-width:0}#wallDetails .note{margin:8px 0 12px}
+#addWall:disabled{opacity:.55}
+#wallFrame{pointer-events:auto;cursor:grab;touch-action:none;user-select:none}
+#wallFrame:active{cursor:grabbing}
+#videoPane input[type="range"]{flex:1;height:20px;accent-color:var(--blue);padding:0}
+#videoPane output{font-size:12px;color:var(--mute);width:36px;text-align:right;font-variant-numeric:tabular-nums}
+#videoPane #wSize{width:59%}
+#widgetList label{display:flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap}
+#widgetList input{width:16px;height:16px;padding:0;margin:0;accent-color:var(--blue)}
+#widgetList .field+.field{margin-top:10px}
+#widgetList select:disabled{opacity:.45}
+#videoPane .note{margin:0}
+#videoPane .group{gap:14px}
+@media(max-width:760px){
+ #wallDialog{padding:16px}
+ .wallTools{gap:5px}.wallTools select{width:100px}
+ .wallBrowser{grid-template-columns:1fr;gap:12px}
+ #wallGrid{grid-template-columns:repeat(auto-fill,minmax(120px,1fr));height:36vh;min-height:120px;padding-right:2px}
+ #wallDetails{display:grid;grid-template-columns:112px minmax(0,1fr);column-gap:10px;align-items:center}
+ #wallSample{grid-row:1/4}#wallDetails p:not(#wallAction){display:none}#wallDetails #wallAction,#sampleName{font-size:12px;margin:0}
+ #addWall{height:36px}#videoPane{order:0}
+}

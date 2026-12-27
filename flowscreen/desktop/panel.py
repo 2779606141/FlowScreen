@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from PIL import Image, ImageDraw, ImageFont
 
-from . import liveface, scenes
+from . import liveface, scenes, wallpaper
 from .appearance import RES, WEB, atomic, png, read, store
 from .config import CODEX
 from .multitask import Preview
@@ -77,7 +77,7 @@ BUILTINS = {
     "week": "一周日历",
 }
 PORT = 17863
-WEB_FILES = ("index.html", "style.css", "app.js")
+WEB_FILES = ("index.html", "style.css", "app.js", "wall.js", "wall.css")
 
 
 def web_version():
@@ -245,7 +245,21 @@ class Controller:
             for k, v in self.cfg.get("custom", {}).items()
             if media_path(k).is_file()
         }
-        self.names = {**BUILTINS, **self.custom}
+        self.videos = {}
+        for key, item in self.cfg.get("videos", {}).items():
+            if wallpaper.KEY.fullmatch(key):
+                try:
+                    self.videos[key] = {
+                        "title": str(item["title"])[:32],
+                        "options": wallpaper.checked(item["options"]),
+                    }
+                except (KeyError, TypeError, ValueError):
+                    continue
+        self.names = {
+            **BUILTINS,
+            **self.custom,
+            **{k: v["title"] for k, v in self.videos.items()},
+        }
         self.order = list(
             dict.fromkeys(
                 k
@@ -273,6 +287,7 @@ class Controller:
             order=self.order,
             last=self.mode,
             custom=self.custom,
+            videos=self.videos,
             styles=self.styles,
             scenes=self.scenes,
             generation=generation,
@@ -321,6 +336,7 @@ class Controller:
                 taskCount=count,
                 uiRev=web_version(),
                 pages=dict(self.names),
+                videos={k: v["options"] for k, v in self.videos.items()},
                 order=list(self.order),
                 first=self.first,
                 mode=self.mode,
@@ -384,6 +400,28 @@ class Controller:
                 except Exception:
                     self.styles[k] = old
                     raise
+            elif action == "addVideo":
+                result = data["id"]
+                title = wallpaper.resolve(result)[2][:32]
+                if result not in self.videos:
+                    self.videos[result] = {
+                        "title": title,
+                        "options": wallpaper.DEFAULT.copy(),
+                    }
+                    self.names[result] = title
+                    self.styles[result] = liveface.preset(result)
+                    self.save()
+            elif action == "video":
+                key = data["id"]
+                if key not in self.videos:
+                    raise ValueError("找不到此视频")
+                options = wallpaper.checked(data["options"])
+                title = str(data.get("title", self.names[key])).strip()[:32]
+                if not title:
+                    raise ValueError("请填写名称")
+                self.videos[key] = {"title": title, "options": options}
+                self.names[key] = title
+                self.save()
             elif action == "upload":
                 title = str(data["title"]).strip()[:16]
                 if not title:
@@ -396,15 +434,21 @@ class Controller:
                 self.save()
             elif action == "remove":
                 k = data["id"]
-                if k not in self.custom or k in self.order or k == self.mode:
+                if (
+                    (k not in self.custom and k not in self.videos)
+                    or k in self.order
+                    or k == self.mode
+                ):
                     raise ValueError("请先将素材移出轮换并切换到其他页面")
                 self.names.pop(k)
-                self.custom.pop(k)
+                self.custom.pop(k, None)
+                self.videos.pop(k, None)
                 self.styles.pop(k)
                 self.save()
-                file = media_path(k)
-                if file.exists():
-                    file.rename(file.with_suffix(".bak"))
+                if k.startswith("u"):
+                    file = media_path(k)
+                    if file.exists():
+                        file.rename(file.with_suffix(".bak"))
             else:
                 raise ValueError("操作无效")
             return dict(**self.state(), result=result)
@@ -412,6 +456,7 @@ class Controller:
 
 def serve(ctrl, port=PORT):
     host = "127.0.0.1:" + str(port)
+    samples = threading.BoundedSemaphore(2)
 
     class API(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -448,6 +493,67 @@ def serve(ctrl, port=PORT):
                 in ("same-origin", "none")
             )
 
+        def movie(self, key, sample):
+            # A gallery preview has its own short-lived decoder. The main view
+            # mirrors the active renderer, including widgets, without reopening MP4.
+            if not wallpaper.KEY.fullmatch(key) or (
+                not sample and key not in ctrl.videos
+            ):
+                return self.send({}, status=404)
+            if sample and not samples.acquire(timeout=1):
+                return self.send({}, status=429)
+            player = None
+            try:
+                self.send_response(200)
+                self.send_header(
+                    "Content-Type", "multipart/x-mixed-replace; boundary=frame"
+                )
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+                self.end_headers()
+                if sample:
+                    player = wallpaper.Player(key)
+                start = time.monotonic()
+                while not http.closing.is_set():
+                    if sample:
+                        pic = player.image
+                        if player.error:
+                            pic = wallpaper.message(player.error)
+                        elif pic is not None:
+                            pic = wallpaper.crop(pic, wallpaper.DEFAULT)
+                    else:
+                        if ctrl.mode != key:
+                            break
+                        gen = ctrl.generation
+                        pic = (
+                            simulator.fetch(gen)
+                            if simulator
+                            else Preview.fetch(gen, None)
+                        )
+                    if pic is None:
+                        if time.monotonic() - start < 1:
+                            time.sleep(0.05)
+                            continue
+                        pic = wallpaper.message("等待视频画面…")
+                    else:
+                        start = time.monotonic()
+                    data = wallpaper.jpeg(pic)
+                    self.wfile.write(
+                        b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: "
+                        + str(len(data)).encode()
+                        + b"\r\n\r\n"
+                        + data
+                        + b"\r\n"
+                    )
+                    time.sleep(0.085)
+            except OSError:
+                pass
+            finally:
+                if sample:
+                    if player:
+                        player.close()
+                    samples.release()
+
         def do_GET(self):
             if not self.valid() and not (
                 self.path == "/"
@@ -460,6 +566,17 @@ def serve(ctrl, port=PORT):
             try:
                 if p == "/api/state":
                     return self.send(dict(**ctrl.state(), token=ctrl.token))
+                if p == "/api/wallpapers":
+                    if self.headers.get("X-Flow") != ctrl.token:
+                        return self.send({}, status=403)
+                    return self.send({"videos": wallpaper.catalog()})
+                if p in ("/wall/thumb", "/wall/live", "/wall/sample"):
+                    if self.headers.get("Sec-Fetch-Site") != "same-origin":
+                        return self.send({}, status=403)
+                    key = dict(urllib.parse.parse_qsl(u.query))["id"]
+                    if p == "/wall/thumb":
+                        return self.send(wallpaper.thumb(key), "image/jpeg")
+                    return self.movie(key, p == "/wall/sample")
                 if p == "/face":
                     opts = dict(urllib.parse.parse_qsl(u.query))
                     opts["size"] = int(opts["size"])
@@ -552,6 +669,8 @@ def serve(ctrl, port=PORT):
                 path = {
                     "/": "index.html",
                     "/app.js": "app.js",
+                    "/wall.js": "wall.js",
+                    "/wall.css": "wall.css",
                     "/style.css": "style.css",
                     "/glass.mp4": "glass.mp4",
                     "/logo.svg": "logo.svg",
@@ -587,7 +706,10 @@ def serve(ctrl, port=PORT):
                     raise ValueError("图片不能超过 8 MB")
                 command = json.loads(self.rfile.read(n))
                 if command == {"action": "exit"}:
-                    if request_exit is None or self.headers.get("Origin") != "http://" + host:
+                    if (
+                        request_exit is None
+                        or self.headers.get("Origin") != "http://" + host
+                    ):
                         return self.send({}, status=403)
                     self.send({"exiting": True})
                     request_exit()
@@ -602,6 +724,7 @@ def serve(ctrl, port=PORT):
                 )
 
     http = ThreadingHTTPServer(("127.0.0.1", port), API)
+    http.closing = threading.Event()
     host = "127.0.0.1:" + str(http.server_port)
     threading.Thread(target=http.serve_forever, daemon=True).start()
     return http

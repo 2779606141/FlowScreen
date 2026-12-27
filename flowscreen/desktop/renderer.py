@@ -9,7 +9,7 @@ from PIL import Image
 
 from ..core import Sampler
 from ..windows import Monitor
-from . import liveface, multitask, panel
+from . import liveface, multitask, panel, wallpaper
 from .config import CODEX
 from .status import State
 
@@ -23,8 +23,12 @@ class Renderer:
         self.demo = demo
         self.count = -1
         self.temps = (-1, -1)
+        self.movie = None
+        self.movie_id = None
 
     def close(self):
+        if self.movie:
+            self.movie.close()
         self.source.close()
 
     def compose(self, cfg, temperatures=None):
@@ -39,6 +43,21 @@ class Renderer:
             )
         self.temps = temperatures
         self.count = -1
+        if self.movie and self.movie_id != key:
+            self.movie.close()
+            self.movie = None
+        if key in cfg.get("videos", {}):
+            if not self.movie:
+                self.movie_id = key
+                self.movie = wallpaper.Player(key)
+            if self.movie.error or self.movie.image is None:
+                return wallpaper.message(self.movie.error or "正在打开视频…")
+            return wallpaper.compose(
+                self.movie.image,
+                cfg["videos"][key]["options"],
+                temperatures,
+                snap.stamp,
+            )
         if key == "multi":
             if CODEX:
                 pic = self.board.frame(self.state, style, cfg.get("scenes"))
@@ -127,7 +146,7 @@ def pipe():
             pic = renderer.compose(cfg, temps)
             key = cfg["last"]
             generation = cfg["generation"]
-            if key == "multi":
+            if key == "multi" or key in cfg.get("videos", {}):
                 preview.publish(pic, generation, renderer.count)
             else:
                 preview.close()

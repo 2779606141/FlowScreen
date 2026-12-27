@@ -146,11 +146,12 @@ def preview(port, *, standalone=False, ready=None, stopped=None):
                 if ready is not None:
                     ready(server.server_port)
                     ready = None
-                due = time.monotonic() + 1
-            time.sleep(0.075)
+                due = time.monotonic() + (0.055 if ctrl.mode in ctrl.videos else 1)
+            time.sleep(0.012 if ctrl.mode in ctrl.videos else 0.075)
     except KeyboardInterrupt:
         pass
     finally:
+        server.closing.set()
         server.shutdown()
         server.server_close()
         renderer.close()
