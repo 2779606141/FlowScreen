@@ -4,7 +4,7 @@
 
 **[Download FlowScreen Desktop for Windows x64](https://github.com/2779606141/FlowScreen/releases/latest/download/FlowScreen-Windows-x64.zip)** · [Release notes and checksum](https://github.com/2779606141/FlowScreen/releases/latest)
 
-Extract the entire ZIP and double-click **FlowScreen.exe**. The Chinese-language dashboard opens in your browser. No Python installation or compilation required. Right-click the purple tray icon to connect a supported cooler, opt in to Codex or quit. The first launch previews locally without USB. Physical output requires a matching TX-360 variant and its original SDK. [Desktop guide](docs/desktop.md)
+Extract the entire ZIP and double-click **FlowScreen.exe**. The Chinese-language dashboard opens in your browser. No Python installation or compilation required. Right-click the purple tray icon to connect a supported cooler, opt in to Codex or quit. The first launch previews locally without USB. Desktop auto-selects WinUSB or the original SDK for the MS9132 TX-360. A separate fullscreen view fits standard monitors. [Desktop guide](docs/desktop.md)
 
 Turn a small display into a live dashboard for CPU and GPU activity, temperatures, or local AI work. Try the browser studio with no hardware attached. Switch between a square, a round panel, landscape and portrait to see the same data laid out differently.
 
@@ -38,7 +38,7 @@ Studio works locally. Browser controls affect the current tab. They do not open 
 | --- | --- |
 | Browser / HDMI secondary monitor | Preview, customize and go fullscreen. Only a loopback web server is used. |
 | PNG | Save one frame or replace a file continuously for another application that reloads it. |
-| JONSBO TX-360, 480 × 480 MSDisplay variant | **Experimental** Windows x64 output. Timing, rotation, pixel format and mock calls tested offline. Live USB on this Python port is unverified. Requires a matching user-supplied SDK. |
+| JONSBO TX-360, 480 × 480 MSDisplay variant | Windows Desktop supports dual WinUSB interfaces or the vendor SDK. The separate Python CLI tx480 adapter remains SDK-only. |
 | Other vendor USB controllers | Layout preview only. A compatible transport adapter is needed. |
 
 A profile describes geometry. Identical resolutions do not guarantee identical USB protocols. Desktop integrations are optional. No vendor binaries, personal settings or conversation data are distributed.

@@ -131,6 +131,7 @@ class Display:
         self.watch = login or running()
         self.launcher = None
         self.retry = 0
+        self.error = ""
         self.at = 0
         self.healthy = 0
         self.stop = direct / "stop.flag"
@@ -144,6 +145,7 @@ class Display:
         if running():
             self.watch = True
             if panel.receipt()[0] is not None or panel.sleeping():
+                self.error = ""
                 self.healthy += 1
                 if self.healthy > 5:
                     self.retry = 0
@@ -157,12 +159,18 @@ class Display:
             rc = self.launcher.poll()
             if rc is None:
                 return
-            if rc == 2:
+            if rc in (2, 3, 9):
+                self.error = {
+                    2: "屏幕正由其他程序使用。退出其他控制器后，在托盘重新连接。",
+                    3: "原厂驱动需要匹配的 MSDisplay DLL，请在托盘断开并重新选择。",
+                    9: "屏幕识别未通过，请核对型号、尺寸和两个 USB 接口的驱动，或只连接一块屏。",
+                }[rc]
                 self.watch = False
-                log("USB busy; manual restart required")
+                log("USB busy or unsupported identity; manual restart required")
                 return
         if self.retry >= 6:
             self.watch = False
+            self.error = "未连接到屏幕。请检查设备后在托盘重新连接。"
             log("USB retry limit reached; use direct start shortcut")
             return
         self.at = t + (2, 4, 8, 16, 30, 60)[self.retry]
@@ -275,6 +283,7 @@ def work(*, ready=None, stopped=None):
                 nextpoll = t + 1
                 try:
                     display.check(t)
+                    ctrl.error = display.error
                 except OSError as e:
                     log("display retry " + str(e))
                 if (

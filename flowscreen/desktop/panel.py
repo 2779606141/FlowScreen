@@ -27,6 +27,31 @@ simulator = None
 request_exit = None
 
 
+def connected_panel():
+    if simulator is not None:
+        return None
+    try:
+        with mmap.mmap(
+            -1,
+            64 + 480 * 192 * 4,
+            tagname=r"Local\Flow480Studio_v2"
+            + os.environ.get("FLOWSCREEN_MAP_SUFFIX", ""),
+        ) as mem:
+            driver, w, h, angle = struct.unpack_from("<4i", mem, 28)
+        if driver not in (1, 2) or (w, h) not in ((480, 480), (360, 960)):
+            return None
+        model = "VK03" if w == 360 else "TX-360" if angle == 90 else "B360-GT"
+        return dict(
+            driver="WinUSB" if driver == 2 else "MSDisplay",
+            model=model,
+            width=w,
+            height=h,
+            rotation=angle,
+        )
+    except (OSError, ValueError):
+        return None
+
+
 def sleeping():
     if simulator is not None:
         return False
@@ -86,6 +111,8 @@ WEB_FILES = (
     "wall.css",
     "layout.js",
     "layout.css",
+    "display.js",
+    "display.html",
 )
 
 
@@ -383,6 +410,7 @@ class Controller:
                 mode=self.mode,
                 demo=not CODEX and simulator is not None,
                 edition="FlowScreen Desktop",
+                panel=connected_panel() if ack is not None else None,
                 standalone=request_exit is not None,
                 online=("simulator" if simulator else "Flow480")
                 if ack is not None
@@ -594,6 +622,7 @@ class Controller:
 def serve(ctrl, port=PORT):
     host = "127.0.0.1:" + str(port)
     samples = threading.BoundedSemaphore(2)
+    displays = threading.BoundedSemaphore(2)
 
     class API(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -629,6 +658,64 @@ def serve(ctrl, port=PORT):
                 and self.headers.get("Sec-Fetch-Site", "none")
                 in ("same-origin", "none")
             )
+
+        def external_screen(self, size):
+            from .renderer import Renderer, fit_screen
+
+            if self.headers.get("Sec-Fetch-Site") != "same-origin":
+                return self.send({}, status=403)
+            if min(size) < 120 or max(size) > 2048 or max(size) > 6 * min(size):
+                return self.send({}, status=400)
+            if not displays.acquire(timeout=1):
+                return self.send({}, status=429)
+            engine = None
+            try:
+                engine = Renderer(demo=simulator is not None)
+                self.send_response(200)
+                self.send_header(
+                    "Content-Type", "multipart/x-mixed-replace; boundary=frame"
+                )
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+                self.end_headers()
+                while not http.closing.is_set():
+                    start = time.monotonic()
+                    with ctrl.lock:
+                        cfg = read(CONF)
+                    if not cfg:
+                        break
+                    key = cfg["last"]
+                    spec = layout.active(cfg, key)
+                    moving = (
+                        layout.animated(spec)
+                        if spec
+                        else key == "glass" or key in cfg.get("videos", {})
+                    )
+                    square = engine.compose(cfg, target=size)
+                    pic = engine.adapted or fit_screen(square, key, size)
+                    data = wallpaper.jpeg(pic)
+                    self.wfile.write(
+                        b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: "
+                        + str(len(data)).encode()
+                        + b"\r\n\r\n"
+                        + data
+                        + b"\r\n"
+                    )
+                    delay = 1 / 15 if moving else 0.95
+                    while (
+                        time.monotonic() - start < delay
+                        and cfg["generation"] == ctrl.generation
+                    ):
+                        if http.closing.wait(
+                            min(0.08, max(0, start + delay - time.monotonic()))
+                        ):
+                            return
+            except (OSError, ValueError):
+                return
+            finally:
+                displays.release()
+                if engine:
+                    engine.close()
 
         def movie(self, key, sample):
             # A gallery preview has its own short-lived decoder. The main view
@@ -701,6 +788,9 @@ def serve(ctrl, port=PORT):
             u = urllib.parse.urlparse(self.path)
             p = u.path
             try:
+                if p == "/screen.mjpg":
+                    q = dict(urllib.parse.parse_qsl(u.query, max_num_fields=3))
+                    return self.external_screen((int(q["w"]), int(q["h"])))
                 if p == "/api/state":
                     return self.send(dict(**ctrl.state(), token=ctrl.token))
                 if p == "/api/wallpapers":
@@ -805,6 +895,8 @@ def serve(ctrl, port=PORT):
                     )
                 path = {
                     "/": "index.html",
+                    "/display": "display.html",
+                    "/display.js": "display.js",
                     "/app.js": "app.js",
                     "/wall.js": "wall.js",
                     "/layout.js": "layout.js",

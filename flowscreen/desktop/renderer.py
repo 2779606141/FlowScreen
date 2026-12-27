@@ -5,13 +5,61 @@ import sys
 import threading
 import time
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 from ..core import Sampler
 from ..windows import Monitor
 from . import layout, liveface, multitask, panel, wallpaper
 from .config import CODEX
 from .status import State
+
+
+def fit_screen(pic, key, size):
+    """Stack a clock, center card and two separate gauges without stretching text."""
+    w, h = size
+    if key == "multi" or key.startswith("v"):
+        return ImageOps.pad(pic, size)
+    if key == "glass":
+        pic = pic.copy()
+        pic.paste(layout.ribbon(), (0, 144))
+    if max(w, h) <= min(w, h) * 1.25:
+        return ImageOps.pad(pic, size)
+    if w > h:
+        out = Image.new("RGB", size)
+        panels = [
+            pic.crop((0, 0, 480, 144)),
+            pic.crop((0, 144, 480, 336)),
+            pic.crop((0, 336, 480, 480)),
+        ]
+        if w < 3 * h:
+            group = Image.new("RGB", (480, 312))
+            group.paste(panels[0])
+            group.paste(panels[2], (0, 168))
+            panels = [group, panels[1]]
+        for i, part in enumerate(panels):
+            span = w // len(panels)
+            block = ImageOps.contain(part, (span, h), Image.Resampling.LANCZOS)
+            out.paste(
+                block, (span * i + (span - block.width) // 2, (h - block.height) // 2)
+            )
+        return out
+    center = pic.crop((0, 144, 480, 336))
+    blocks = [
+        pic.crop((0, 0, 480, 144)),
+        center,
+        pic.crop((0, 336, 240, 480)),
+        pic.crop((240, 336, 480, 480)),
+    ]
+    fitted = [
+        ImageOps.contain(b, (w, h // 4), Image.Resampling.LANCZOS) for b in blocks
+    ]
+    out = Image.new("RGB", size)
+    gap = (h - sum(b.height for b in fitted)) / 5
+    top = gap
+    for block in fitted:
+        out.paste(block, ((w - block.width) // 2, round(top)))
+        top += block.height + gap
+    return out
 
 
 class Renderer:
@@ -33,7 +81,8 @@ class Renderer:
             self.movie.close()
         self.source.close()
 
-    def compose(self, cfg, temperatures=None):
+    def compose(self, cfg, temperatures=None, target=None):
+        self.adapted = None
         key = cfg["last"]
         spec = layout.active(cfg, key)
         style = liveface.resolve(cfg, key)
@@ -68,6 +117,15 @@ class Renderer:
             if media.size != (480, height):
                 media = media.resize((480, height))
             if not spec:
+                if target:
+                    background = ImageOps.fit(
+                        media,
+                        target,
+                        centering=(options["x"] / 100, options["y"] / 100),
+                    )
+                    self.adapted = wallpaper.overlay(
+                        background, options, temperatures, snap.stamp
+                    )
                 return wallpaper.overlay(
                     media.copy(), options, temperatures, snap.stamp
                 )
@@ -98,6 +156,10 @@ class Renderer:
                     self.count = count
                 return image
 
+            if target:
+                self.adapted = layout.compose(
+                    spec, media, card, snap.stamp, temperatures, target
+                )
             return layout.compose(spec, media, card, snap.stamp, temperatures)
         if key == "multi":
             return self.card(key, cfg, snap)
@@ -188,11 +250,14 @@ def pipe():
     preview = multitask.Preview()
     try:
         for line in sys.stdin.buffer:
-            temps = tuple(map(int, line.split()))
+            fields = tuple(map(int, line.split()))
+            temps, target = fields[:2], fields[2:] or None
+            if target not in (None, (360, 960)):
+                raise ValueError("Unexpected MS9132 geometry")
             cfg = panel.read(panel.CONF)
             if not cfg:
                 raise OSError("No controller settings")
-            pic = renderer.compose(cfg, temps)
+            pic = renderer.compose(cfg, temps, target)
             key = cfg["last"]
             generation = cfg["generation"]
             spec = layout.active(cfg, key)
@@ -207,6 +272,9 @@ def pipe():
                 struct.pack("<q40s", generation, key.encode("ascii"))
             )
             sys.stdout.buffer.write(pic.tobytes("raw", "BGRX"))
+            if target:
+                adapted = renderer.adapted or fit_screen(pic, cfg["last"], target)
+                sys.stdout.buffer.write(adapted.tobytes("raw", "BGRX"))
             sys.stdout.buffer.flush()
     finally:
         preview.close()

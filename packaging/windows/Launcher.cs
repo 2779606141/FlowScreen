@@ -21,7 +21,8 @@ sealed class Launcher : IDisposable {
     volatile bool exitRequested;
     string url;
     string Saved { get { return Path.Combine(home, "device.path"); } }
-    bool Linked { get { return File.Exists(Saved); } }
+    bool Linked { get { return child == null ? File.Exists(Saved) : connected; } }
+    bool connected;
     bool Codex { get { return File.Exists(Path.Combine(home, "desktop.local.json")) &&
         File.ReadAllText(Path.Combine(home, "desktop.local.json")).Contains("\"codex\""); } }
 
@@ -81,9 +82,10 @@ sealed class Launcher : IDisposable {
                     "无法启动实屏模式。请检查原厂 DLL 版本，退出其他控制程序并确认 17863 端口空闲。");
             }
         }
+        connected = sdk != null;
         url = "http://127.0.0.1:" + port + "/";
         tray.Text = sdk == null ? "FlowScreen · 本机预览" : "FlowScreen · 实屏模式";
-        device.Text = sdk == null ? "连接乔思伯 TX-360…" : "断开实屏，切回预览";
+        device.Text = sdk == null ? "自动识别 USB 屏幕…" : "断开实屏，切回预览";
         ai.Text = Codex ? "停用 Codex 会话读取" : "启用 Codex 会话读取…";
     }
 
@@ -104,14 +106,22 @@ sealed class Launcher : IDisposable {
     }
 
     void Switch(string sdk, bool background = false) {
+        bool disconnect = sdk == null;
         Stop();
         if (sdk != null) {
             try {
                 if (Process.GetProcessesByName("JONSBO-AIO").Length > 0 ||
-                    Process.GetProcessesByName("Flow480").Length > 0)
+                    Process.GetProcessesByName("Flow480").Length > 0 ||
+                    Process.GetProcessesByName("LibrePanel").Length > 0 ||
+                    Process.GetProcessesByName("libre-panel").Length > 0)
                     throw new Exception("请先退出其他水冷屏控制程序。");
+                if (HasWinUsb()) sdk = "auto";
+                else if (sdk == "auto" || !File.Exists(sdk)) {
+                    string localDll = Path.Combine(Local, @"JONSBO-AIO\dll\x64", Dll);
+                    sdk = File.Exists(localDll) ? localDll : "auto";
+                }
                 Start(sdk);
-                File.WriteAllText(Saved, sdk);
+                if (sdk != "auto" || !File.Exists(Saved)) File.WriteAllText(Saved, sdk);
             } catch (Exception e) {
                 Stop();
                 MessageBox.Show(e.Message + "\n已选择本机预览。", Title);
@@ -119,17 +129,27 @@ sealed class Launcher : IDisposable {
             }
         }
         if (sdk == null) {
-            File.Delete(Saved);
+            if (disconnect) File.Delete(Saved);
             Start(null);
         }
         if (!background) Open();
     }
 
+    static bool HasWinUsb() {
+        using (var root = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Enum\USB\VID_345F&PID_9132&MI_03")) {
+            if (root != null) foreach (var name in root.GetSubKeyNames())
+                using (var key = root.OpenSubKey(name))
+                    if (key != null && String.Equals(key.GetValue("Service") as string,"WinUSB",StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
+    }
+
     void Connect() {
         if (Linked) { Switch(null); return; }
-        if (MessageBox.Show("仅适用于匹配的 TX-360 480 × 480 MSDisplay。请先退出原厂程序。\n启用 USB 输出和右 Ctrl + 左右键，并在下次启动时沿用？", Title,
+        if (MessageBox.Show("支持 TX-360 原厂驱动及已适配的 MS9132 WinUSB 屏。请先退出其他控制程序。\n启用 USB 输出和右 Ctrl + 左右键，并在下次启动时沿用？", Title,
             MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
         string sdk = Path.Combine(Local, @"JONSBO-AIO\dll\x64", Dll);
+        if (HasWinUsb()) { Switch("auto"); return; }
         if (!File.Exists(sdk)) {
             using (var dialog = new OpenFileDialog { Title = "选择原厂安装目录中的 " + Dll, Filter = "MSDisplay|" + Dll, RestoreDirectory = true }) {
                 if (dialog.ShowDialog() != DialogResult.OK) return;

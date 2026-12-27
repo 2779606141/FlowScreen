@@ -7,9 +7,9 @@ FlowScreen Desktop  |  Windows x64
 3. 第一次使用是预览模式，不接管 USB，不启用快捷键，不读取 Codex。
    预览设置和图片会带到实屏。配置保存在 %LOCALAPPDATA%\FlowScreen\Standalone。
    在预览上方点「自由布局」，可叠加素材和组件，拖动移动、滚轮缩放。切回原版可继续使用原有设置。
-4. 实屏仅适配乔思伯 TX-360 的特定 480 × 480 MSDisplay 版本。
-   先退出原厂程序，再选“连接乔思伯 TX-360”。需要本机原厂的
-   MSDISPLAYSDKWRRAPER.dll，版本不匹配会停止连接。用右 Ctrl + ← / → 切页。
+4. 先退出其他屏幕控制器，再在托盘选“自动识别 USB 屏幕”。支持 MS9132 的 TX-360。
+   已使用 WinUSB 的两个接口无需原厂 DLL。使用原厂驱动时仍需指定版本的
+   MSDISPLAYSDKWRRAPER.dll。软件不会换驱动。用右 Ctrl + ← / → 切页。
    连接选择会保留到下次启动。选择“断开实屏，切回预览”取消。
 5. CPU 温度需另行运行 Core Temp，NVIDIA 指标需要 NVML。
    中文内容依赖 Windows 中文字体。AI 默认使用示例，开启后旁人可能看到会话摘要。
@@ -28,7 +28,7 @@ Extract the entire ZIP and double-click FlowScreen.exe. The Chinese-language des
 panel opens in the default browser. Right-click the purple system tray icon for
 optional USB, Codex access or Exit. Closing the browser leaves the app running.
 Windows x64 with .NET Framework 4.x, Bahnschrift and Simplified Chinese fonts.
-Hardware support is limited to one TX-360 variant with its original SDK.
+TX-360 MS9132 supports WinUSB on both interfaces or the original SDK and drivers.
 No vendor DLL, sensor driver or private configuration is included.
 
 https://github.com/2779606141/FlowScreen/blob/main/docs/desktop.md

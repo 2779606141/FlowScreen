@@ -8,7 +8,7 @@ Desktop 把原有 Flow480 的控制台、六页渲染器、键盘助手和原生
 
 1. 下载 [FlowScreen-Windows-x64.zip](https://github.com/2779606141/FlowScreen/releases/latest/download/FlowScreen-Windows-x64.zip)，选择「全部解压」，保留 `runtime` 文件夹和主程序的相对位置。GitHub 自动生成的 Source code 压缩包只含源码。
 2. 双击 **FlowScreen.exe**。默认浏览器会打开本机预览，端口由系统分配。第一次运行不会占用 USB、注册全局快捷键或读取会话。需要 Windows x64、.NET Framework 4.x 和 Windows 中文字体。此版本未做代码签名，可在[发布页](https://github.com/2779606141/FlowScreen/releases/latest)核对 SHA-256。
-3. 在右下角托盘（可能在折叠菜单里）右键紫色图标。要连接上述型号，请先退出原厂软件再选「连接乔思伯 TX-360」。程序会查找并校验本机原厂 DLL，找不到时可手动选择。控制台出现「USB 直连」后可用右 Ctrl + ← / → 切页。选择「断开实屏，切回预览」取消下次自动连接。
+3. 在右下角托盘（可能在折叠菜单里）右键紫色图标。要连接上述型号，请先退出其他控制程序再选「自动识别 USB 屏幕」。WinUSB 模式无需原厂 DLL，使用原厂驱动时程序会查找并校验 DLL。控制台出现「WinUSB」或「MSDisplay」后可用右 Ctrl + ← / → 切页。选择「断开实屏，切回预览」取消下次自动连接。
 4. 如需显示真实 AI 内容，选择「启用 Codex 会话读取」。任务标题和回答摘要可能被旁人看到，随时可从同一菜单停用。CPU 温度由用户另行运行的 Core Temp 提供，NVIDIA 指标依赖 NVML。
 5. 关闭网页后后台继续运行。要停止控制台和屏幕刷新，点击右上角「退出程序」并确认，或从系统托盘退出。下次双击即可重新启动。更新前先退出，解压新版到新目录再启动。便携包的预览和实屏共用 `%LOCALAPPDATA%\FlowScreen\Standalone` 下的配置和素材，独立于源码版。程序不会安装驱动、创建自启任务或自动申请管理员权限。
 
@@ -87,7 +87,19 @@ Run only the command you intend. Restart the relevant app to apply. Unlike the p
 
 ## Physical display · 实屏接管
 
-Only for a single matching MSDisplay TX-360 variant. Check the [SDK requirements](adapters.md). Supply a trusted original DLL. No vendor DLL, driver, Core Temp installer or elevated executable is bundled.
+桌面版一次控制一块 MS9132 屏幕。仅当同一 USB 父设备的控制接口 0 和视频接口 3 均为 WinUSB，且读到支持的型号和分辨率，才启用直连。保留原厂驱动时使用旧版 SDK 路径。程序不会改驱动。设备忙或匹配失败时先退出其他控制器，再在托盘断开并重新连接。不要同时运行 Libre Panel 和 FlowScreen。
+
+| WinUSB 型号前缀 | 原生像素 | 输出补偿 | 验证 |
+| --- | --- | --- | --- |
+| VMAXB05 · TX-360 | 480 × 480 | 顺时针 90° | 实机 |
+| MCVKC03 · VK03 | 360 × 960 | 0° | 仅模拟 |
+| MCVKA12 · B360-GT | 480 × 480 | 0° | 仅模拟 |
+
+宽高来自设备标识中的像素字段，安装方向按已知型号匹配。未知前缀和不匹配的尺寸会停止输出。相同芯片也可能用于普通转接器，不能只用 USB 编号确定型号。协议参数参考 [Libre Panel 的 MS9132 设备说明和实测记录](https://github.com/syntensa/libre-panel/blob/v1.0.0/docs/HARDWARE.md#jonsbo-tx360) 及[协议实现](https://github.com/syntensa/libre-panel/blob/v1.0.0/rust/devices/src/ms9132.rs)。本程序直接调用 Windows WinUSB，无需 Libre Panel 进程。
+
+普通扩展屏可用主界面「扩展屏」，把弹窗移到目标显示器后点击「全屏显示」。画面跟随当前页。系统缩放和浏览器窗口大小决定输出尺寸，渲染长边上限 2048 像素，短边至少 120 像素，支持 6:1 以内。AI 多任务保持方形等比显示，仪表重新排列，视频铺满时按比例取景。自由布局按相对坐标重新锚定，编辑器仍使用 480 方形基准。按 Esc 停止该窗口输出。显示内容可能包含本地 AI 会话。在没有活动扩展屏窗口时不启动额外渲染。
+
+For WinUSB, run the prepare command below without --sdk. For the vendor branch see [SDK requirements](adapters.md). No vendor DLL, driver, Core Temp installer or elevated executable is bundled.
 
 ```powershell
 python -m flowscreen.desktop prepare --sdk "C:\path\to\MSDISPLAYSDKWRRAPER.dll"

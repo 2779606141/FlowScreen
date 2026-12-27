@@ -54,7 +54,9 @@ def main():
         controller.ticket.unlink(missing_ok=True)
     try:
         prepare(
-            Path(os.environ["FLOWSCREEN_SDK"]),
+            None
+            if os.environ["FLOWSCREEN_SDK"] == "auto"
+            else Path(os.environ["FLOWSCREEN_SDK"]),
             binaries=Path(sys.executable).parent / "native",
         )
     except ValueError:

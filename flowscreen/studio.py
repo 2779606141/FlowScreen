@@ -6,7 +6,7 @@ from io import BytesIO
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
-from .core import render
+from .core import Profile, render
 
 
 def server(sampler, profiles, themes, initial, port):
@@ -45,9 +45,15 @@ def server(sampler, profiles, themes, initial, port):
                 if url.path != "/frame.png":
                     return self.send_error(404)
                 q = dict(parse_qsl(url.query, max_num_fields=6))
+                key = q["profile"]
+                if key.startswith("display-"):
+                    w, h = map(int, key[8:].split("x"))
+                    profile = Profile(w, h)
+                else:
+                    profile = profiles[key]
                 snap = sampler.poll()
                 img = render(
-                    profiles[q["profile"]],
+                    profile,
                     snap,
                     themes[q["theme"]],
                     q["accent"],

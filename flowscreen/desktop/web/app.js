@@ -371,10 +371,15 @@ function render(){
  rows();styles();
  const frame=selected==='multi'?$('multiFrame'):$('strip');
  const direct=['Flow480','simulator'].includes(state.online),synced=direct&&state.generation===state.ack&&state.mode===selected&&!pending;
+ const output=state.panel, label=document.querySelector('.resolution');
+ const transport=output?output.driver:'USB 直连';
+ label.textContent=output?output.width+' × '+output.height:'480 × 480';
+ label.title=output?output.model+' · '+transport+' · 旋转 '+output.rotation+'°'+(output.width!==output.height?' · 实屏自动重排，编辑区为方形基准画布':''):'编辑画布';
+ $('status').title=label.title;
  $('title').textContent=state.pages[selected];
  if(inLayout()||state.videos?.[selected]){
   $('status').classList.toggle('on',synced);
-  $('status').textContent=state.sleeping?'实屏已熄屏':direct?(state.online==='simulator'?'本机预览':'USB 直连')+(inLayout()?' · 自由布局':' · 全屏视频'):'实屏未连接';
+  $('status').textContent=state.sleeping?'实屏已熄屏':direct?(state.online==='simulator'?'本机预览':transport)+(inLayout()?' · 自由布局':' · 全屏视频'):'实屏未连接';
   $('sync').classList.toggle('ok',synced);
   $('sync').textContent=pending?'正在保存…':state.sleeping?'亮屏后恢复播放':synced?(state.online==='simulator'?'本机预览已更新':'已发送到水冷屏'):'等待画面…';
   $('hint').textContent=(isLocal(selected)?'本地视频':'Wallpaper Engine')+' · 拖动取景 · 滚轮缩放';
@@ -383,7 +388,7 @@ function render(){
  }
  if(selected==='multi' && scenePin!==null){
   $('status').classList.toggle('on',direct&&!state.error);
-  $('status').textContent=state.sleeping?'Flow480 · 已熄屏':direct?(state.online==='simulator'?'本机预览 · ':'USB 直连 · ')+state.pages[state.mode]:'独立程序未连接';
+  $('status').textContent=state.sleeping?'Flow480 · 已熄屏':direct?(state.online==='simulator'?'本机预览 · ':transport+' · ')+state.pages[state.mode]:'独立程序未连接';
   showDemo();return
  }
  if(state.sleeping){
@@ -395,7 +400,7 @@ function render(){
   return
  }
  $('status').classList.toggle('on',direct&&!state.error);
- $('status').textContent=direct?(state.online==='simulator'?'本机预览 · ':'USB 直连 · ')+state.pages[state.mode]:'独立程序未连接';
+ $('status').textContent=direct?(state.online==='simulator'?'本机预览 · ':transport+' · ')+state.pages[state.mode]:'独立程序未连接';
  $('sync').classList.toggle('ok',synced);
  $('sync').innerHTML=icon(synced?'check':'screen')+(pending?'正在保存…':synced?(state.online==='simulator'?'本机预览已更新':'已发送到水冷屏'):direct?'已保存，等待发送…':'已保存到本机');
  $('hint').textContent=direct?'点击页面即可切换，外观随页面一起变化':'当前为示例预览，独立版连接后生效';
@@ -419,6 +424,7 @@ function render(){
 $('glass').onplaying=()=>{if(selected==='glass')$('strip').hidden=true};
 $('glass').onerror=()=>{$('strip').hidden=false;$('glass').hidden=true};
 function warning(msg){$('alert').textContent=msg;$('alert').hidden=!msg}
+$('popDisplay').onclick=()=>window.open('/display','FlowScreenDisplay','popup,width=670,height=600');
 function update(res){
  // Reload only our local control panel after an asset update, never while editing.
  if(res.uiRev && document.documentElement.dataset.build!==res.uiRev && !pending && !$('modal').open){

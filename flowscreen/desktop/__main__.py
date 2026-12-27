@@ -85,8 +85,6 @@ def main():
         print("Updated local preferences. Restart the desktop app to apply.")
         return
     if args.action == "prepare":
-        if not args.sdk:
-            parser.error("Supply the absolute path to the original SDK via --sdk")
         from .prepare import prepare
 
         prepare(args.sdk)

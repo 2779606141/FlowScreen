@@ -24,6 +24,8 @@ class Flow480 {
  static readonly ManualResetEvent found=new ManualResetEvent(false);
  static volatile bool detached;
  static uint device;
+ static PanelUsb link;
+ static byte[] adapted;
  static Mode mode;
  static object gate=new object();
  static void Log(string s){lock(gate) File.AppendAllText("native.log",DateTime.Now.ToString("HH:mm:ss.fff")+" "+s+Environment.NewLine);}
@@ -54,6 +56,8 @@ class Flow480 {
   try{var p=new ProcEntry();p.size=(uint)Marshal.SizeOf(typeof(ProcEntry));
    int ownId=Process.GetCurrentProcess().Id;
    if(Process32First(h,ref p))do{if(string.Equals(p.name,"JONSBO-AIO.exe",StringComparison.OrdinalIgnoreCase)
+           || string.Equals(p.name,"LibrePanel.exe",StringComparison.OrdinalIgnoreCase)
+           || string.Equals(p.name,"libre-panel.exe",StringComparison.OrdinalIgnoreCase)
            || string.Equals(p.name,"Flow480.exe",StringComparison.OrdinalIgnoreCase) && p.id!=ownId)return true;}while(Process32Next(h,ref p));
    return false;
   }finally{CloseHandle(h);}
@@ -70,8 +74,20 @@ class Flow480 {
     if(argv.Length>0 && argv[0]=="recover" && File.Exists("stop.flag"))return 0;
     File.Delete("stop.flag");
     Log("begin pid "+Process.GetCurrentProcess().Id);
+    using(var usb=new PanelUsb()){
+     if(usb.Native){
+      usb.Probe();
+      Log("WinUSB identified "+usb.panel);
+      if(usb.panel.width!=480 || usb.panel.height!=480)
+       adapted=new byte[4*usb.panel.width*usb.panel.height];
+      link=usb;
+      usb.Start();
+      return Play(argv);
+     }
+    }
+    Log("HidUsb + libusb0: original SDK");
     string path=File.ReadAllText("sdk.path").Trim();
-    if(!Path.GetFileName(path).Equals(D,StringComparison.OrdinalIgnoreCase))return 3;
+    if(!File.Exists(path)||!Path.GetFileName(path).Equals(D,StringComparison.OrdinalIgnoreCase))return 3;
     using(var sha=System.Security.Cryptography.SHA256.Create())using(var f=File.OpenRead(path)){
      if(BitConverter.ToString(sha.ComputeHash(f)).Replace("-","")!="63E55470EA068FAADFFB70BDA4F5AFDADAD36CDD521E803AEAEF6B7F6B2C6A04")throw new InvalidDataException("unexpected SDK version");
     }
@@ -94,7 +110,8 @@ class Flow480 {
      mem.Free();
     }
    }
-  }catch(Exception e){Log(e.ToString());return 5;}
+  }catch(InvalidDataException e){Log(e.Message);return 9;}
+   catch(Exception e){Log(e.ToString());return 5;}
  }
 
  const int Band=480*192*4;
@@ -165,9 +182,10 @@ class Flow480 {
    using(var timeout=new Timer(delegate(object unused){
     try{if(!current.HasExited)current.Kill();}catch{}
    },null,6500,Timeout.Infinite)){
-    current.StandardInput.WriteLine(cpu+" "+gpu);current.StandardInput.Flush();
+    current.StandardInput.WriteLine(cpu+" "+gpu+(adapted==null?"":" "+link.panel.width+" "+link.panel.height));current.StandardInput.Flush();
     ReadFull(current.StandardOutput.BaseStream,header);
     ReadFull(current.StandardOutput.BaseStream,frame);
+    if(adapted!=null)ReadFull(current.StandardOutput.BaseStream,adapted);
    }
    generation=BitConverter.ToInt64(header,0);
    page=System.Text.Encoding.ASCII.GetString(header,8,40).TrimEnd('\0');
@@ -199,17 +217,19 @@ class Flow480 {
  static bool DisplayOff(){return PanelPower.Dark();}
  static int Play(string[] argv){
   PanelPower.Start();
+  if(link==null){
   int setup=Wrraper_MSDisplaySetVideoParam(device,ref mode);
   Log("mode set "+mode.w+"x"+mode.h+"@"+mode.hz+" rc "+setup);
   if(mode.w!=480||mode.h!=480||setup!=0)return 6;
   Thread.Sleep(180);
+  }
 
   bool nvok=false;
   IntPtr[] buffers=new IntPtr[3];
   try{
    string dll=Path.Combine(Environment.SystemDirectory,"nvml.dll");
    if(LoadLibraryEx(dll,IntPtr.Zero,0x900)!=IntPtr.Zero&&nvmlInit_v2()==0){nvok=true;nvmlDeviceGetHandleByIndex_v2(0,out nv);}
-   for(int i=0;i<3;i++)buffers[i]=Marshal.AllocHGlobal(frame.Length);
+   if(link==null)for(int i=0;i<3;i++)buffers[i]=Marshal.AllocHGlobal(frame.Length);
    var pic=new Frame{w=480,h=480};
    long next=0,poll=0,report=0,start=0,check=0,busyAt=0,stamp=-1;
    bool fresh=false,asleep=false;
@@ -226,6 +246,7 @@ class Flow480 {
        if(!asleep){
         asleep=true;ack.Write(0,0L);ack.Write(24,1);
         StopRenderer();
+        if(link!=null)link.Send(new byte[4*link.panel.width*link.panel.height]);
         Log("Flow480 paused: panel dark; renderer stopped");
        }
        Thread.Sleep(220);continue;
@@ -242,7 +263,7 @@ class Flow480 {
       int c=Cpu(),g=Gpu();if((cpu<0)!=(c<0))Log("CPU sensor "+c);
       cpu=c;gpu=g;poll=now+990;fresh=true;
      }
-     if(fresh || page.StartsWith("v",StringComparison.Ordinal)){
+     if(fresh || (adapted!=null && page=="glass") || page.StartsWith("v",StringComparison.Ordinal)){
       long requested=ConfigStamp();
       string prior=page;
       if(!Render()){Thread.Sleep(400);continue;}
@@ -257,14 +278,22 @@ class Flow480 {
       Buffer.BlockCopy(ribbon,0,frame,144*480*4,Band);
      }
      if(fresh && DisplayOff()){check=0;continue;}
-     pic.data=buffers[slot];slot=(slot+1)%3;Pack(pic.data);
-     int rc=Wrraper_MSDisplaySendPicture(device,ref pic,false);
+     int rc=0;
+     if(link!=null)link.Send(adapted??frame);
+     else {
+      pic.data=buffers[slot];slot=(slot+1)%3;Pack(pic.data);
+      rc=Wrraper_MSDisplaySendPicture(device,ref pic,false);
+     }
      if(rc!=0){Log("error "+rc);if(++failures>3)return 8;Thread.Sleep(200);continue;}
      failures=0;sent++;
      if(fresh){
       // Publish the exact center strip and sensor values only after USB accepts the frame.
       ack.Write(0,0L);ack.Write(8,generation);ack.Write(16,cpu);ack.Write(20,gpu);
       if(page!="glass")ack.WriteArray<byte>(64,frame,144*480*4,Band);
+      ack.Write(28,link==null?1:2);
+      ack.Write(32,link==null?480:link.panel.width);
+      ack.Write(36,link==null?480:link.panel.height);
+      ack.Write(40,link==null?90:link.panel.rotation);
       ack.Write(0,DateTime.UtcNow.Ticks);
       fresh=false;
      }

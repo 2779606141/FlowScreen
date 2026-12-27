@@ -27,7 +27,7 @@ def build(folder):
     if not compiler.is_file():
         raise RuntimeError("64-bit .NET Framework compiler missing")
     for target, files in (
-        ("Flow480", ["Flow480.cs", "Power.cs"]),
+        ("Flow480", ["Flow480.cs", "Power.cs", "PanelUsb.cs"]),
         ("FlowArrowsV2", ["FlowArrowsV2.cs", "RawArrows.cs"]),
         ("Flow480Navigation", ["Flow480Navigation.cs", "RawArrows.cs"]),
     ):
@@ -63,8 +63,9 @@ def ribbon(dest):
 
 
 def prepare(sdk, *, binaries=None):
-    sdk = sdk.resolve(strict=True)
-    if (
+    if sdk is not None:
+        sdk = sdk.resolve(strict=True)
+    if sdk is not None and (
         sdk.name.lower() != DLL.lower()
         or hashlib.sha256(sdk.read_bytes()).hexdigest() != DIGEST
     ):
@@ -97,7 +98,7 @@ def prepare(sdk, *, binaries=None):
         for name in ("FlowArrowsV2.exe", "Flow480Navigation.exe"):
             os.replace(temp / name, DATA / name)
     atomic(HOST / "timing.bin", timings())
-    atomic(HOST / "sdk.path", str(sdk).encode())
+    atomic(HOST / "sdk.path", (str(sdk) if sdk else "").encode())
     atomic(
         HOST / "python.path", str(Path(sys.executable).with_name("python.exe")).encode()
     )

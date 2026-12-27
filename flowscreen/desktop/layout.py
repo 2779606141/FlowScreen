@@ -290,15 +290,21 @@ def resize(pic, width):
     )
 
 
-def compose(spec, media, card, stamp, temps):
-    out = Image.new("RGB", (480, 480))
+def compose(spec, media, card, stamp, temps, size=(480, 480)):
+    out = Image.new("RGB", size)
     for key in spec["order"]:
         item = spec["layers"][key]
         if not item["on"]:
             continue
-        width = round(4.8 * item["size"])
+        width = round(min(size) * item["size"] / 100)
         if key == "media":
             pic = resize(media, width)
+            if size[0] != size[1] and spec["fit"] == "cover" and spec["height"] == 100:
+                pic = ImageOps.fit(
+                    media,
+                    tuple(round(n * item["size"] / 100) for n in size),
+                    centering=(spec["panX"] / 100, spec["panY"] / 100),
+                )
         elif key in CARDS:
             pic = resize(ribbon() if key == "glass" else card(key), width)
             if item["clear"]:
@@ -322,7 +328,8 @@ def compose(spec, media, card, stamp, temps):
                 width,
             )
         pos = tuple(
-            round((480 - n) * item[k] / 100) for n, k in zip(pic.size, ("x", "y"))
+            round((edge - n) * item[k] / 100)
+            for edge, n, k in zip(size, pic.size, ("x", "y"))
         )
         alpha = pic.getchannel("A") if pic.mode == "RGBA" else None
         if item["opacity"] < 100:

@@ -315,8 +315,19 @@ def overlay(output, options, temps, stamp):
             else ("--" if value is None or value < 0 else f"{value}°")
         )
         badge = widget(key, text, options["size"], options["ink"], options["shade"])
-        x = (21, (480 - badge.width) // 2, 459 - badge.width)[pos % 3]
-        y = (22, (480 - badge.height) // 2, 458 - badge.height)[pos // 3]
+        if min(output.size) != 480:
+            badge = badge.resize(
+                tuple(max(1, round(i * min(output.size) / 480)) for i in badge.size),
+                Image.Resampling.LANCZOS,
+            )
+        x = (21, (output.width - badge.width) // 2, output.width - 21 - badge.width)[
+            pos % 3
+        ]
+        y = (
+            22,
+            (output.height - badge.height) // 2,
+            output.height - 22 - badge.height,
+        )[pos // 3]
         output.paste(badge, (x, y), badge)
     return output
 
