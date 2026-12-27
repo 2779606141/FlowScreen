@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import uuid
 from pathlib import Path
 
 from PIL import Image
@@ -30,6 +31,7 @@ with tempfile.TemporaryDirectory() as tmp:
         **os.environ,
         "FLOWSCREEN_DESKTOP_HOME": str(root / "data"),
         "TEST_MATERIALS": str(folder),
+        "FLOWSCREEN_MAP_SUFFIX": "." + uuid.uuid4().hex,
     }
     cmd = """import os
 from flowscreen.desktop import materials,localvideo

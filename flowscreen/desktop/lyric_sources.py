@@ -127,7 +127,7 @@ def request(url, params):
     req = urllib.request.Request(
         url,
         headers={
-            "User-Agent": "FlowScreen/0.18.0 (https://github.com/2779606141/FlowScreen)",
+            "User-Agent": "FlowScreen/0.19.0 (https://github.com/2779606141/FlowScreen)",
             "Accept": "application/json",
         },
     )

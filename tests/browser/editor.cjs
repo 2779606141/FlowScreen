@@ -91,6 +91,18 @@ const { chromium } = require('playwright'),
     await p.click('#pickFolder');
     const first = await add('蓝色');
     console.log('plain OK');
+    const presets = await p.evaluate(() => state.layoutPresets);
+    for (const [id, entry] of Object.entries(presets)) {
+      const button = p.locator('[data-preset="' + id + '"]');
+      assert.equal(await button.innerText(), entry.name);
+      await button.click();
+      await sync();
+      assert.equal(await visible(), Object.keys(entry.layers).sort().join(','));
+      assert.equal((await spec()).height, entry.height);
+    }
+    await p.click('[data-preset=plain]');
+    await sync();
+    console.log('discovered media presets OK', Object.keys(presets));
     const pixels = (all) =>
       p.waitForFunction((full) => {
         let c = document.createElement('canvas');

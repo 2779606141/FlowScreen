@@ -1,6 +1,6 @@
 # FlowScreen
 
-[中文指南](README.zh-CN.md) · [Build an adapter](docs/adapters.md) · [MIT](LICENSE)
+[中文指南](README.zh-CN.md) · [Build an adapter](docs/adapters.md) · [MIT](LICENSE) · [Contributor guide and code map (中文)](docs/development.md)
 
 **[Download FlowScreen Desktop for Windows x64](https://github.com/2779606141/FlowScreen/releases/latest/download/FlowScreen-Windows-x64.zip)** · [Release notes and checksum](https://github.com/2779606141/FlowScreen/releases/latest)
 
@@ -16,7 +16,7 @@ Turn a small display into a live dashboard for CPU and GPU activity, temperature
 
 ### Choose your edition
 
-- **[Windows Desktop](docs/desktop.md)** · Full 480 × 480 controller with six pages, custom images, per-page settings, eight adaptive AI layouts, playlists, optional game hotkeys and native USB output.
+- **[Windows Desktop](docs/desktop.md)** · Full 480 × 480 controller with seven built-in pages, optional music visualization and hardware sensors, custom images, per-page settings, eight adaptive AI layouts, playlists, optional game hotkeys and native USB output.
 - **Portable Studio** · Run `python -m flowscreen` for responsive panel layouts, fullscreen and file output.
 
 ### Try Portable Studio in a minute
@@ -60,7 +60,7 @@ python -m flowscreen --source json --metrics examples/metrics.json --profile rou
 python -m flowscreen --source none --codex ~/.codex --theme activity
 ```
 
-The Windows reader uses Windows counters, NVIDIA NVML device 0 and a read-only snapshot from the optional bundled FlowScreen Sensors service. No driver is installed. Missing values display as `--`. The performance chart stores 61 samples in memory and samples at most about once per second while frames are requested. Extra animation frames do not advance it.
+The Windows reader uses Windows counters, NVIDIA NVML device 0 and a read-only snapshot from the optional bundled FlowScreen Sensors service. Without the service, an existing Core Temp mapping remains supported. No driver is installed. Missing values display as `--`. The performance chart stores 61 samples in memory and samples at most about once per second while frames are requested. Extra animation frames do not advance it.
 
 The portable Codex reader opens the local state database read-only and parses session events. It outputs counts of running and waiting tasks plus the last unexpired weekly allowance. It samples up to 16 recent threads for the most recently updated account. Internal file formats can change. A bounded initial read may miss older events. Windows Desktop has a separate opt-in mode that can show conversation text. Do not expose either studio via a network proxy.
 

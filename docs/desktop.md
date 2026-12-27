@@ -1,8 +1,8 @@
 # FlowScreen Desktop · Windows 完整控制台
 
-[中文首页](../README.zh-CN.md) · [English overview](../README.md)
+[中文首页](../README.zh-CN.md) · [English overview](../README.md) · [开发导航](development.md)
 
-Desktop 把原有 Flow480 的控制台、六页渲染器、键盘助手和原生发送器迁入同一个 Python 包。专为 Windows x64 和 480 × 480 布局设计。通用工作台继续支持其他尺寸。
+Desktop 把原有 Flow480 的控制台、七页渲染器、键盘助手和原生发送器迁入同一个 Python 包。专为 Windows x64 和 480 × 480 布局设计。通用工作台继续支持其他尺寸。
 
 ## Windows x64 · 双击启动
 
@@ -13,11 +13,11 @@ Desktop 把原有 Flow480 的控制台、六页渲染器、键盘助手和原生
 5. 右键 FlowScreen 托盘图标 → 硬件传感器 → 安装或修复采集服务。Windows 会要求管理员确认。也可直接运行随包的 FlowScreenSensorSetup.exe。服务使用随包的 LibreHardwareMonitorLib 0.9.7-pre769，无需运行其他监控软件。CPU 等底层数据可能需要另行安装 [PawnIO](https://pawnio.eu/)，本程序不会安装或卸载驱动。
 6. 选页面 → 编辑布局 → 添加传感器。按设备分组显示常用指标，支持搜索和多选。优先展示显存较大的显卡。网速复用采集服务的实时读数，按上传与下载的合计速度选择实体以太网或 Wi-Fi 网卡。另一张网卡连续领先 2 秒后切换，两项始终来自同一张卡。并列或空闲时保留当前选择，当前卡消失时直接选可用网卡。没有有效读数时显示 --。逐核心数据、虚拟内存、未标明用途的风扇接口等不再列出，已添加的非网速组件仍按原传感器读取。拖动改位置，滚轮调大小，右侧可改名、设小数位、样式、颜色、底色和透明度。每页最多 32 项。点「保存」保留布局。缺少数据时显示 --，主板风扇显示 0 时请核实插座和驱动支持。
 
-从旧版升级后，请在托盘菜单里运行一次「安装或修复采集服务」以使用新版采集策略。普通页面只保持 CPU 和显卡采集，显卡温度、功耗、占用率和显存来自同一个设备。采集服务存在时主程序不再单独初始化 NVML。没有安装服务时仍支持单独读取 NVIDIA 显卡。
+从旧版升级后，请在托盘菜单里运行一次「安装或修复采集服务」以使用新版采集策略。普通页面只保持 CPU 和显卡采集，显卡温度、功耗、占用率和显存来自同一个设备。采集服务存在时主程序不再单独初始化 NVML。没有服务时仍可单独读取 NVIDIA 显卡和已经运行的 Core Temp。
 
 打开传感器列表时会临时开启内存、硬盘、网络和主板检测，部分选项可能需要几秒才出现。关闭列表后约 6 秒，采集服务会关闭当前组件不需要的额外设备。旧版保存的特殊读数会按需触发兼容模式。界面只列常用项，底层硬件库可能一次读取同一设备的多个值。
 
-0.18.1 更新了采集服务。请使用新版的「安装或修复采集服务」完成更新，主程序无需重启。服务在首次发布读数、额外硬件检测结束或关闭硬件后，会请求 Windows 缩减服务自身的工作集。两次请求至少间隔 15 秒。采样期间只在托管堆增长达到阈值时尝试回收短期对象。系统可能根据需要将页面重新调入，任务管理器中的驻留内存和私有提交量会不同。
+本版包含更新后的可选采集服务。请使用新版的「安装或修复采集服务」完成更新，主程序无需重启。服务在首次发布读数、额外硬件检测结束或关闭硬件后，会请求 Windows 缩减服务自身的工作集。两次请求至少间隔 15 秒。采样期间只在托管堆增长达到阈值时尝试回收短期对象。系统可能根据需要将页面重新调入，任务管理器中的驻留内存和私有提交量会不同。
 
 FlowScreenSensors 以 LocalSystem 自动启动，收到本机请求后约每秒采样一次，停止请求约 15 秒后关闭硬件。仅向交互登录的本机用户提供只读硬件快照，不提供调速指令。卸载时先在托盘的硬件传感器菜单选择卸载采集服务，或运行 FlowScreenSensorSetup.exe remove，再删除便携目录。
 5. 关闭网页后后台继续运行。要停止控制台和屏幕刷新，点击右上角「退出程序」并确认，或从系统托盘退出。下次双击即可重新启动。更新前先退出，解压新版到新目录再启动。便携包的预览和实屏共用 `%LOCALAPPDATA%\FlowScreen\Standalone` 下的配置和素材，独立于源码版。程序不会安装驱动、创建自启任务或自动申请管理员权限。
@@ -153,7 +153,7 @@ The reusable numeric fonts ClockElectro and FlowReadout are renamed subsets deri
 
 ## Building a Windows release
 
-From a reviewed Git checkout on Windows x64 with Git, Python 3.10+, Pillow and the .NET Framework 4.x compiler, run `python packaging/windows/build.py`. The builder verifies pinned Python embeddable and Pillow downloads, compiles the launcher and helpers, then tests the extracted ZIP with a temporary profile, a restricted PATH and no USB. It writes the ZIP and SHA-256 file to `dist`. Keep these binaries in GitHub Releases. Use the same asset name for future versions so the download links stay valid.
+From a clean Git checkout on Windows x64 with Git, Python 3.10+, Pillow and the .NET Framework 4.x compiler, run `python packaging/windows/build.py`. The builder verifies pinned Python, Pillow, Windows Capture and sensor dependencies, compiles the launcher and helpers, then tests the extracted ZIP with a temporary profile, a restricted PATH and no USB. It writes the ZIP and SHA-256 file to `dist`. Keep these binaries in GitHub Releases. Use the same asset name for future versions so the download links stay valid.
 
 
 ## 音乐律动

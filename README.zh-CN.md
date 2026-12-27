@@ -1,6 +1,6 @@
 # FlowScreen · 水冷屏与小屏仪表盘
 
-[English](README.md) · [设备适配指南](docs/adapters.md) · [MIT 许可](LICENSE)
+[English](README.md) · [设备适配指南](docs/adapters.md) · [MIT 许可](LICENSE) · [开发导航与改动示例](docs/development.md)
 
 **[下载 Windows x64 完整版 ZIP](https://github.com/2779606141/FlowScreen/releases/latest/download/FlowScreen-Windows-x64.zip)** · [版本说明与校验文件](https://github.com/2779606141/FlowScreen/releases/latest)
 
@@ -12,13 +12,13 @@ Windows 完整版支持乔思伯 TX-360 的 MS9132 版本，自动选择 WinUSB 
 
 ![使用演示数据的控制台](docs/studio.png)
 
-**[自由布局](docs/desktop.md)** · 每一页都能组合图片、视频、场景、玻璃光带、性能曲线、AI 与实时小组件。拖动、缩放时实屏同步预览，保存后成为本页的常用布局，取消可退回编辑前。
+**[编辑布局](docs/desktop.md)** · 每一页都能组合图片、视频、场景、玻璃光带、性能曲线、AI 与实时小组件。拖动、缩放时实屏同步预览，保存后成为本页的常用布局，取消可退回编辑前。
 
 **[素材库](docs/desktop.md)** · 自动读取所选文件夹及子文件夹中的图片和视频。安装 Wallpaper Engine 后还可以直读订阅 MP4，或录制 5～120 秒的场景循环。都能拖动取景、滚轮缩放、叠加时间与温度小组件、加入快捷键轮换。
 
 ## 选择工作台
 
-- **[Windows 完整控制台](docs/desktop.md)** 适用于 480 × 480 布局，支持 6 个页面、素材库、页面轮换、独立外观、8 种 AI 布局、可选游戏快捷键和电源联动。完整会话信息需单独开启。
+- **[Windows 完整控制台](docs/desktop.md)** 适用于 480 × 480 布局，支持 7 个内置页面、音乐律动和传感器组件、素材库、页面轮换、独立外观、8 种 AI 布局、可选游戏快捷键和电源联动。完整会话信息需单独开启。
 - **通用工作台** 支持多种尺寸、全屏与文件输出。以下命令适用于通用工作台。
 
 ## 从这里开始
@@ -48,7 +48,7 @@ python -m flowscreen --source none --codex "$HOME/.codex" --theme activity
 python -m flowscreen export --profile landscape --source windows --out local/panel.png
 ```
 
-Windows 模式直接获取 CPU 占用率和内存数据。CPU、GPU 温度来自可选的 FlowScreen Sensors 服务，NVIDIA 显卡还可使用 NVML。程序不会安装驱动，缺少读数会显示双横线。其他系统可安装 `python -m pip install ".[system]"` 后使用 `--source system` 获取 CPU 占用率和内存。
+Windows 模式直接获取 CPU 占用率和内存数据。CPU、GPU 温度来自可选的 FlowScreen Sensors 服务，没有该服务时，仍可读取已运行的 Core Temp 和 NVIDIA NVML。程序不会安装驱动，缺少读数会显示双横线。其他系统可安装 `python -m pip install ".[system]"` 后使用 `--source system` 获取 CPU 占用率和内存。
 
 Codex 数据源需要显式开启。它以只读方式检查本地数据库和会话事件，仅把汇总数字交给界面。统计范围为最近更新账号的近期任务，最多检查 16 条会话，记录格式变化或超长任务可能造成漏计。周额度取最近一次未过期的记录，可能存在延迟。
 
