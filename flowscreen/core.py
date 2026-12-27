@@ -85,6 +85,7 @@ Theme = Callable[[Profile, Snapshot, str, str], Image.Image]
 @dataclass
 class Sampler:
     sources: list[Provider]
+    interval: float = 0.99
     history: deque = field(default_factory=lambda: deque(maxlen=61))
     last: float | None = None
     values: dict = field(default_factory=dict)
@@ -92,7 +93,7 @@ class Sampler:
 
     def poll(self, now=None):
         now = time.monotonic() if now is None else now
-        if self.last is None or now - self.last >= 0.99:
+        if self.last is None or now - self.last >= self.interval:
             if self.last is not None:
                 gaps = min(61, round(now - self.last) - 1)
                 self.history.extend([(None, None)] * gaps)

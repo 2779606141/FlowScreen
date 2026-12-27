@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN" data-build="__FLOW_BUILD__"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FlowScreen · 水冷屏控制台</title><link rel="icon" href="/logo.svg"><link rel="stylesheet" href="/style.css?v=__FLOW_BUILD__"><script defer src="/app.js?v=__FLOW_BUILD__"></script></head>
+<body>
+<header><div class="wrap top"><img src="/logo.svg" alt="" width="36"><strong>FlowScreen</strong><span class="sub">水冷屏控制台</span><div id="status" class="spacer">连接中…</div><button class="icon" id="help" title="使用说明" aria-label="使用说明" data-i="help"></button></div></header>
+<div id="alert" hidden></div>
+<main class="wrap">
+<section class="library pane">
+<div class="heading"><h2><i data-i="library"></i>页面库</h2><button id="import" class="light" title="从本机导入图片"><i data-i="plus"></i>导入</button></div>
+<div class="segments" id="tabs"><button id="all"></button><button id="rotation"></button></div>
+<div class="rows" id="rows"></div>
+<p class="tip" id="listTip"></p>
+<div class="foot"><label class="field">启动页面<select id="first"></select></label>
+<div class="field">快捷切换<div class="keys"><kbd>右 Ctrl</kbd> + <kbd>←</kbd><kbd>→</kbd></div></div></div>
+</section>
+<section class="center">
+<div class="heading"><h2 id="previewLabel">屏幕预览</h2><button id="backToLive" class="follow" hidden>返回实屏</button><span class="resolution">480 × 480</span></div>
+<div class="stage"><div class="frame"><div class="screen">
+<video id="glass" src="/glass.mp4" muted playsinline loop preload="none"></video><img id="strip" alt=""><img id="face" hidden alt="时钟与温度预览"><img id="multiFrame" hidden alt="AI 多任务实时预览"></div></div></div>
+<div class="deck"><button class="icon" id="prev" aria-label="上一页" data-i="left"></button><div><h1 id="title">加载中…</h1><div id="dots"></div></div><button class="icon" id="next" aria-label="下一页" data-i="right"></button></div>
+<div id="sync" role="status">正在连接</div>
+<p class="note" id="hint"></p>
+</section>
+<section class="settings pane" id="classic">
+<div class="heading"><h2><i data-i="tune"></i>本页外观</h2><button class="light" id="reset" title="恢复本页默认外观"><i data-i="undo"></i>重置</button></div>
+<div class="group">
+<label class="field">时间字体<select id="clock"></select></label>
+<div class="field">时间大小<div class="segments" id="size"></div></div>
+<div class="field">时间颜色<div class="swatches" id="ink"></div></div>
+<label class="field" data-temperature hidden>温度字体<select id="temp"></select></label>
+<div class="field" data-temperature hidden>温度大小<div class="segments" id="scale"></div></div>
+<label class="field" data-temperature hidden>数字颜色<select id="digits"><option value="white">纯白</option><option value="ice">冰蓝</option><option value="mint">薄荷</option><option value="auto">跟随指示器</option></select></label>
+</div>
+<div class="group second" data-temperature hidden>
+<h3>温度指示器</h3><div id="dial"></div>
+<div class="field">配色<span id="scheme"></span></div><div class="swatches" id="palette"></div>
+</div>
+<div class="apply"><label class="field">沿用外观<select id="copy" aria-label="从其他页面复制外观"></select></label><p class="note" id="scope"></p></div>
+</section><section id="scenes" class="pane" hidden>
+<div class="heading"><h2><i data-i="tune"></i>AI 场景设置</h2><button id="sceneReset" class="light" title="仅恢复所选场景"><i data-i="undo"></i>重置</button></div>
+<div class="sceneChooser">
+<div class="field"><strong>任务数量</strong><span id="follow" class="follow"></span></div>
+<div id="sceneGrid" role="group" aria-label="按任务数量选择布局"></div>
+<label class="field" for="sceneEvent">预览状态<select id="sceneEvent"></select></label>
+<div class="field" id="pagesDemo" hidden>翻页预览<div id="samplePage" class="segments"><button>第 1 页</button><button>第 2 页</button></div></div>
+</div>
+<div id="sceneTabs" class="segments" role="group" aria-label="场景设置分类"><button>显示内容</button><button>时钟</button><button>提醒</button></div>
+<div id="sceneFields"></div>
+<div class="apply">
+<label class="field">复制设置<select id="sceneCopy"></select></label>
+<p id="sceneScope" class="note"></p>
+</div>
+</section>
+</main>
+<dialog id="modal"><div class="heading"><h2 id="modalTitle"></h2><button id="close" class="icon" data-i="x" aria-label="关闭"></button></div><div id="content"></div><div id="actions"><button class="primary" id="ok">知道了</button></div></dialog>
+<div id="toast" role="status" hidden></div>
+</body></html>

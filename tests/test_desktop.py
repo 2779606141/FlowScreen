@@ -1,0 +1,165 @@
+"""No controller, USB device, keyboard hook or real Codex directory is opened."""
+
+import base64
+import io
+import json
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from PIL import Image
+
+
+@unittest.skipUnless(sys.platform == "win32", "Windows desktop")
+class Desktop(unittest.TestCase):
+    def setUp(self):
+        from flowscreen.desktop import panel
+
+        self.p = panel
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        mapping = patch.multiple(
+            panel,
+            RES=root,
+            CONF=root / "settings.json",
+            MEDIA=root / "media",
+            receipt=lambda *a: (None, None, None, None),
+            sleeping=lambda: False,
+        )
+        mapping.start()
+        self.addCleanup(mapping.stop)
+        self.ctrl = panel.Controller()
+        self.ctrl.save()
+
+    def test_library_playlist_and_resume(self):
+        c = self.ctrl
+        data = io.BytesIO()
+        Image.new("RGB", (64, 64), "teal").save(data, format="PNG")
+        key = c.apply(
+            dict(
+                action="upload",
+                title="Small",
+                data=base64.b64encode(data.getvalue()).decode(),
+            )
+        )["result"]
+        c.apply(dict(action="playlist", order=["perf", key], first="last"))
+        c.change("perf")
+        c.step(1)
+        self.assertEqual(self.p.Controller().mode, key)
+        with self.assertRaises(ValueError):
+            c.apply(dict(action="remove", id=key))
+        c.step(-1)
+        c.apply(dict(action="playlist", order=["perf"], first="perf"))
+        c.apply(dict(action="remove", id=key))
+        self.assertNotIn(key, self.p.Controller().names)
+
+    def test_presets_and_scenes(self):
+        from flowscreen.desktop import multitask
+
+        c = self.ctrl
+        c.apply(
+            dict(
+                action="appearance",
+                id="perf",
+                style=dict(c.styles["perf"], dial="steps"),
+            )
+        )
+        self.assertEqual(self.p.Controller().styles["glass"]["dial"], "ring")
+        self.assertEqual(self.p.Controller().styles["perf"]["dial"], "steps")
+        c.apply(
+            dict(action="scene", scene="1", value=dict(c.scenes["1"], tokens=False))
+        )
+        self.assertTrue(c.scenes["2"]["tokens"])
+        self.assertFalse(self.p.Controller().scenes["1"]["tokens"])
+        for n in range(9):
+            for e in ("mixed", "done", "answer", "approval", "noquota", "failed"):
+                self.assertEqual(
+                    multitask.example(n=n, event=e, profiles=c.scenes).size, (480, 480)
+                )
+
+    def test_read_receipt_and_tokens(self):
+        import datetime
+        import sqlite3
+
+        from flowscreen.desktop import answers, multitask, status
+
+        root = self.p.RES
+        sessions = root / "sessions"
+        sessions.mkdir()
+        path = sessions / "demo.jsonl"
+        db = sqlite3.connect(root / "state_5.sqlite")
+        self.addCleanup(db.close)
+        db.executescript("""CREATE TABLE threads(id,rollout_path,name,archived,source,creator_account_id,updated_at);
+        CREATE TABLE thread_read_receipts(thread_id,first_unread_turn,last_published_turn);""")
+        now = time.time()
+        db.execute(
+            "INSERT INTO threads VALUES('t',?,'demo',0,'cli',1,?)",
+            (str(path), int(now)),
+        )
+        db.execute("INSERT INTO thread_read_receipts VALUES('t','two','two')")
+        db.commit()
+
+        def append(kind, **extra):
+            with path.open("a", encoding="utf8") as f:
+                print(
+                    json.dumps(
+                        dict(
+                            type="event_msg",
+                            timestamp=datetime.datetime.fromtimestamp(
+                                now - 180, datetime.timezone.utc
+                            ).isoformat(),
+                            payload=dict(type=kind, turn_id="two", **extra),
+                        ),
+                        separators=(",", ":"),
+                    ),
+                    file=f,
+                )
+
+        append("task_started")
+        append(
+            "token_count",
+            info=dict(
+                total_token_usage=dict(total_tokens=520),
+                last_token_usage=dict(total_tokens=31),
+            ),
+        )
+        append("task_complete", last_agent_message="**Final result.**")
+        with (
+            patch.multiple(status, codex=root, ANCHOR=""),
+            patch.object(answers, "SINCE", now - 3600),
+        ):
+            state = status.State()
+            state.sample()
+            row = multitask.collect(state, now)[2][0]
+            self.assertEqual((row.tokens, row.answer), (31, "Final result."))
+            db.execute("UPDATE thread_read_receipts SET first_unread_turn=NULL")
+            db.commit()
+            state.sample()
+            self.assertFalse(multitask.collect(state, now)[2])
+
+    def test_navigation_no_double_switch(self):
+        from flowscreen.desktop.controller import (
+            NEXT,
+            PREVIOUS,
+            RAW_PREVIOUS,
+            Navigation,
+        )
+
+        n = Navigation()
+        self.assertEqual(n.accept(PREVIOUS, 4294967280), -1)
+        self.assertEqual(n.accept(RAW_PREVIOUS, 15), 0)
+        self.assertEqual(n.accept(NEXT, 30), 1)
+
+    def test_frame_history(self):
+        from flowscreen.desktop.renderer import Renderer
+        from flowscreen.sources import Demo
+
+        r = Renderer(Demo())
+        self.addCleanup(r.close)
+        for k in ("perf", "memory", "glass", "week", "perf"):
+            self.assertEqual(r.compose(dict(last=k)).size, (480, 480))
+        self.assertEqual(len(r.sampler.history), 1)

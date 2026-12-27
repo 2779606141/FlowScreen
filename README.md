@@ -6,7 +6,12 @@ Turn a small display into a live dashboard for CPU and GPU activity, temperature
 
 ![FlowScreen Studio with synthetic CPU and GPU data](docs/studio.png)
 
-### Try it in a minute
+### Choose your edition
+
+- **[Windows Desktop](docs/desktop.md)** · Run `python -m flowscreen.desktop preview` after installation. Full 480 × 480 controller with six pages, custom images, per-page settings, eight adaptive AI layouts, playlists, optional game hotkeys and native USB output.
+- **Portable Studio** · Run `python -m flowscreen` for responsive panel layouts, fullscreen and file output.
+
+### Try Portable Studio in a minute
 
 Use Python 3.10+ in a virtual environment. Run these commands from the extracted project folder.
 
@@ -28,7 +33,7 @@ Studio works locally. Browser controls affect the current tab. They do not open 
 | JONSBO TX-360, 480 × 480 MSDisplay variant | **Experimental** Windows x64 output. Timing, rotation, pixel format and mock calls tested offline. Live USB on this Python port is unverified. Requires a matching user-supplied SDK. |
 | Other vendor USB controllers | Layout preview only. A compatible transport adapter is needed. |
 
-A profile describes geometry. Identical resolutions do not guarantee identical USB protocols. This first public version extracts reusable components from a personal Flow480 installation. It leaves out machine-specific startup tasks, elevated hotkeys, private task text and vendor binaries.
+A profile describes geometry. Identical resolutions do not guarantee identical USB protocols. Desktop integrations are optional. No vendor binaries, personal settings or conversation data are distributed.
 
 ### Real data
 
@@ -49,7 +54,7 @@ python -m flowscreen --source none --codex ~/.codex --theme activity
 
 The Windows reader uses Windows counters, NVIDIA NVML device 0 and the hottest valid Core Temp reading from an existing single-package mapping. No driver is installed. Missing values display as `--`. The performance chart stores 61 samples in memory and samples at most about once per second while frames are requested. Extra animation frames do not advance it.
 
-The optional Codex reader opens the local state database read-only and parses session events. It outputs counts of running and waiting tasks plus the last unexpired weekly allowance. It samples up to 16 recent threads for the most recently updated account. Internal file formats can change. A bounded initial read may miss older events. No conversation text goes into the frame. Do not expose the studio via a network proxy.
+The portable Codex reader opens the local state database read-only and parses session events. It outputs counts of running and waiting tasks plus the last unexpired weekly allowance. It samples up to 16 recent threads for the most recently updated account. Internal file formats can change. A bounded initial read may miss older events. Windows Desktop has a separate opt-in mode that can show conversation text. Do not expose either studio via a network proxy.
 
 ### Export or extend
 

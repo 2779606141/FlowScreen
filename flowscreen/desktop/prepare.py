@@ -1,0 +1,89 @@
+"""Build only local, non-elevated binaries. No hardware is opened here."""
+
+import hashlib
+import io
+import os
+import subprocess
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+
+from PIL import Image
+
+from ..tx480 import DIGEST, DLL, timings
+from .appearance import atomic
+from .config import DATA, HOST
+
+SOURCE = Path(__file__).parent
+NATIVE = SOURCE / "native"
+
+
+def build(folder):
+    compiler = (
+        Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+    )
+    if not compiler.is_file():
+        raise RuntimeError("64-bit .NET Framework compiler missing")
+    for target, files in (
+        ("Flow480", ["Flow480.cs", "Power.cs"]),
+        ("FlowArrowsV2", ["FlowArrowsV2.cs", "RawArrows.cs"]),
+        ("Flow480Navigation", ["Flow480Navigation.cs", "RawArrows.cs"]),
+    ):
+        exe = folder / (target + ".exe")
+        subprocess.run(
+            [
+                str(compiler),
+                "/nologo",
+                "/unsafe",
+                "/optimize+",
+                "/platform:x64",
+                "/target:winexe",
+                "/r:System.Drawing.dll",
+                "/r:System.Windows.Forms.dll",
+                "/out:" + str(exe),
+                *(str(NATIVE / name) for name in files),
+            ],
+            check=True,
+        )
+        if target != "Flow480":
+            subprocess.run([str(exe), "--check"], check=True, timeout=10)
+
+
+def ribbon(dest):
+    with zipfile.ZipFile(SOURCE / "ribbon.zip") as frames, dest.open("wb") as output:
+        for i in range(150):
+            with Image.open(io.BytesIO(frames.read(f"{i}.jpg"))) as pic:
+                if pic.size != (480, 480):
+                    raise ValueError("Unexpected ribbon size")
+                output.write(
+                    pic.crop((0, 144, 480, 336)).convert("RGB").tobytes("raw", "BGRX")
+                )
+
+
+def prepare(sdk):
+    sdk = sdk.resolve(strict=True)
+    if (
+        sdk.name.lower() != DLL.lower()
+        or hashlib.sha256(sdk.read_bytes()).hexdigest() != DIGEST
+    ):
+        raise ValueError("Use the supported SDK from your original installation")
+    if HOST != DATA / "tx480":
+        raise RuntimeError("Cannot prepare a compatibility installation")
+    if (DATA / "active.json").exists():
+        raise RuntimeError("Close the controller before rebuilding")
+    HOST.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=DATA) as tmp:
+        temp = Path(tmp)
+        build(temp)
+        ribbon(temp / "ribbon480.bin")
+        for name in ("ribbon480.bin", "Flow480.exe"):
+            os.replace(temp / name, HOST / name)
+        for name in ("FlowArrowsV2.exe", "Flow480Navigation.exe"):
+            os.replace(temp / name, DATA / name)
+    atomic(HOST / "timing.bin", timings())
+    atomic(HOST / "sdk.path", str(sdk).encode())
+    atomic(
+        HOST / "python.path", str(Path(sys.executable).with_name("python.exe")).encode()
+    )
+    print("Prepared TX480. Run python -m flowscreen.desktop run to connect.")
