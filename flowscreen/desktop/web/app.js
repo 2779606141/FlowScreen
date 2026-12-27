@@ -1,6 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const paths={
+ folder:'M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z M3 10h18',
  movie:'M3 5h18v14H3zM10 9l5 3-5 3z',
  power:'M12 2v10M6.3 5.6a9 9 0 1 0 11.4 0',
  library:'M4 4v16M9 4v16M14 5l5-1 3 15-5 1z',
@@ -313,7 +314,7 @@ $('import').onclick=()=>{
  <div id="videoChoice" hidden><p>全屏静音循环，可拖动取景、滚轮缩放并添加小组件。</p><p class="note">MP4 / M4V / MOV / MKV / AVI / WMV / WebM<br>实际支持取决于 Windows 解码器，推荐 H.264 MP4。</p>
  <p id="pickTip" role="status">选择文件后直接加入页面库，保留原视频位置，无需复制。添加不会切换实屏。</p></div>`,async()=>{
    if(movie){
-    if(added){$('modal').close();rot=false;choose(added);render();return}
+    if(added){$('modal').close();$('wallDialog').close();rot=false;choose(added);render();return}
     const tip=$('pickTip');
     tip.textContent='请在 Windows 窗口选择视频，随后会检查能否播放。';
     for(const b of $('importType').children)b.disabled=true;
@@ -332,12 +333,12 @@ $('import').onclick=()=>{
      for(const b of $('importType').children)b.disabled=false;
      return
     }
-    added=res.result;tip.textContent='已加入页面库 · '+res.pages[added];
+    added=res.result;if($('wallDialog').open)scanWall(added);tip.textContent='已加入页面库 · '+res.pages[added];
     $('ok').textContent='切换到此页';return
    }
    const title=$('filename').value.trim();if(!title){$('filename').focus();return}
    const res=await post({action:'upload',data:$('uploadPic').src.split(',')[1],title,layout:$('imageLayout').value,fit:$('fit').value});
-   $('modal').close();if(res){rot=false;choose(res.result);$('rows').scrollTop=$('rows').scrollHeight;notify('已导入，勾选即可加入轮换')}
+   $('modal').close();if(res){if($('wallDialog').open)scanWall(res.result);notify('已导入，勾选即可加入轮换')}
  },'加入页面库');
  for(const b of $('importType').children)b.onclick=()=>{
   movie=b.id==='importVideo';
@@ -440,7 +441,7 @@ function update(res){
  render()
 }
 let queue=Promise.resolve();
-function post(body,toast){
+function post(body,toast,onError){
  pending++;serial++;render();
  async function send(){
   let res;
@@ -448,7 +449,7 @@ function post(body,toast){
    const r=await fetch('/api/control',{method:'POST',headers:{'Content-Type':'application/json','X-Flow':token},body:JSON.stringify(body),keepalive:body.action==='appearance'||body.action==='layout'});
    const data=await r.json();if(!r.ok)throw Error(data.error||'连接已更新，请重试');
    res=data;if(toast)notify(toast);return res
-  }catch(e){notify(e.message)}
+  }catch(e){if(onError)onError(e.message);else notify(e.message)}
   finally{
    pending--;
    if(!pending){

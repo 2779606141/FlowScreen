@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from PIL import Image, ImageDraw, ImageFont
 
-from . import layout, liveface, scenes, videocache, wallpaper
+from . import layout, liveface, materials, scenes, videocache, wallpaper
 from .appearance import RES, WEB, atomic, png, read, store
 from .config import CODEX
 from .conversion import Conversion, discard
@@ -247,8 +247,9 @@ def render(key, values=None, history=None, ai=None):
         return im.convert("RGB")
 
 
-def upload(obj):
-    raw = base64.b64decode(obj["data"], validate=True)
+def upload(obj, raw=None):
+    if raw is None:
+        raw = base64.b64decode(obj["data"], validate=True)
     from PIL import ImageOps
 
     with Image.open(io.BytesIO(raw)) as im:
@@ -275,6 +276,7 @@ class Controller:
         self.lock = threading.RLock()
         self.conversion = Conversion(self)
         self.picking = threading.Lock()
+        self.library = materials.Library(RES)
         self.online = ""
         self.error = ""
         self.revision = 0
@@ -304,6 +306,11 @@ class Controller:
             **BUILTINS,
             **self.custom,
             **{k: v["title"] for k, v in self.videos.items()},
+        }
+        self.media_links = {
+            a: k
+            for a, k in self.cfg.get("mediaLinks", {}).items()
+            if k in self.custom or k in self.videos
         }
         self.layouts = {}
         for key, spec in self.cfg.get("layouts", {}).items():
@@ -346,6 +353,8 @@ class Controller:
             scenes=self.scenes,
             generation=generation,
         )
+        if self.media_links:
+            cfg["mediaLinks"] = self.media_links
         if self.layouts:
             cfg["layouts"] = self.layouts
         for attempt in range(4):
@@ -431,28 +440,69 @@ class Controller:
                 rev=self.revision,
             )
 
-    def add_movie(self, key, title, **meta):
+    def add_image(self, data, raw=None, asset=None):
+        title = str(data["title"]).strip()[:16]
+        if not title:
+            raise ValueError("请填写素材名称")
+        if len(self.custom) >= 40:
+            raise ValueError("最多保存 40 个自定义素材")
+        result = upload(data, raw)
+        self.names[result] = self.custom[result] = title
+        self.styles[result] = liveface.preset(result)
+        if data.get("layout") in ("full", "band"):
+            self.layouts[result] = layout.preset(
+                result,
+                self.styles[result],
+                data["layout"],
+                fit="cover" if data.get("fit") == "cover" else "contain",
+            )
+        if asset:
+            self.media_links[asset] = result
+        try:
+            self.save()
+        except Exception:
+            for mapping in (self.custom, self.names, self.styles, self.layouts):
+                mapping.pop(result, None)
+            self.media_links.pop(asset, None)
+            file = media_path(result)
+            file.unlink(missing_ok=True)
+            file.with_suffix(".source").unlink(missing_ok=True)
+            raise
+        return result
+
+    def add_movie(self, key, title, *, asset=None, **meta):
         if key in self.videos:
             return
         self.videos[key] = {"title": title, "options": wallpaper.DEFAULT.copy(), **meta}
         self.names[key] = title
         self.styles[key] = liveface.preset(key)
+        if asset:
+            self.media_links[asset] = key
         try:
             self.save()
         except Exception:
+            self.media_links.pop(asset, None)
             self.videos.pop(key)
             self.names.pop(key)
             self.styles.pop(key)
             raise
 
     def apply(self, data):
-        if data == {"action": "pickVideo"}:
-            from .localvideo import pick
+        if data.get("action") == "removeFolder":
+            self.library.disconnect(data["id"])
+            return dict(**self.state(), result="")
+        if data.get("action") in ("pickFolder", "pickVideo", "addMaterial"):
+            from .localvideo import choose, pick
 
             if not self.picking.acquire(blocking=False):
-                raise ValueError("请先完成已打开的视频选择")
+                raise ValueError("请先完成当前的素材选择")
             try:
-                key = pick(self)
+                if data["action"] == "pickFolder":
+                    key = self.library.connect(choose(folder=True))
+                elif data["action"] == "addMaterial":
+                    key = self.library.add(self, data)
+                else:
+                    key = pick(self)
                 return dict(**self.state(), result=key)
             finally:
                 self.picking.release()
@@ -557,22 +607,7 @@ class Controller:
                     self.layouts = previous
                     raise
             elif action == "upload":
-                title = str(data["title"]).strip()[:16]
-                if not title:
-                    raise ValueError("请填写素材名称")
-                if len(self.custom) >= 40:
-                    raise ValueError("最多保存 40 个自定义素材")
-                result = upload(data)
-                self.names[result] = self.custom[result] = title
-                self.styles[result] = liveface.preset(result)
-                if data.get("layout") in ("full", "band"):
-                    self.layouts[result] = layout.preset(
-                        result,
-                        self.styles[result],
-                        data["layout"],
-                        fit="cover" if data.get("fit") == "cover" else "contain",
-                    )
-                self.save()
+                result = self.add_image(data)
             elif action == "remove":
                 k = data["id"]
                 if (
@@ -599,6 +634,7 @@ class Controller:
                     if page != k and spec["source"] == k:
                         self.layouts[page] = dict(spec, source="")
                 self.names.pop(k)
+                self.media_links = {a: v for a, v in self.media_links.items() if v != k}
                 self.custom.pop(k, None)
                 removed = self.videos.pop(k, None)
                 self.layouts.pop(k, None)
@@ -800,6 +836,33 @@ def serve(ctrl, port=PORT):
                     return self.external_screen((int(q["w"]), int(q["h"])))
                 if p == "/api/state":
                     return self.send(dict(**ctrl.state(), token=ctrl.token))
+                if p == "/api/materials":
+                    if self.headers.get("X-Flow") != ctrl.token:
+                        return self.send({}, status=403)
+                    result = ctrl.library.scan()
+                    with ctrl.lock:
+                        result["links"] = ctrl.media_links.copy()
+                    if u.query != "folders":
+                        result["installed"] = materials.installed()
+                        result["videos"] = (
+                            wallpaper.catalog() if result["installed"] else []
+                        )
+                    return self.send(result)
+                if p in ("/material/thumb", "/material/sample"):
+                    if self.headers.get("Sec-Fetch-Site") != "same-origin":
+                        return self.send({}, status=403)
+                    key = dict(urllib.parse.parse_qsl(u.query))["id"]
+                    large = p == "/material/sample"
+                    if key in ctrl.custom:
+                        path = media_path(key)
+                        if path.with_suffix(".source").is_file():
+                            path = path.with_suffix(".source")
+                    else:
+                        path = ctrl.library.resolve(key)
+                    if large and path.suffix.lower() in wallpaper.FORMATS:
+                        with materials.preview_video(path) as temp:
+                            return self.movie(temp, True)
+                    return self.send(materials.thumbnail(path, large), "image/jpeg")
                 if p == "/api/wallpapers":
                     if self.headers.get("X-Flow") != ctrl.token:
                         return self.send({}, status=403)

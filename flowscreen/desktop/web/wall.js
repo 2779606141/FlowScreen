@@ -29,34 +29,90 @@ function wallStream(img,url){
  if(img.getAttribute('src')!==url)img.src=url;
  img.hidden=false;
 }
+
+let folders=[],workshopRows=[],workshopInstalled=false,source='all',folderSnapshot='',pollingFolders=false,scanning=false;
+const pageFor=r=>r&&(state.pages[r.id]?r.id:state.pages[r.page]?r.page:null);
+const mediaKind=r=>r.kind||(isScene(r.id)?'scene':'video');
+const kindName={scene:'场景',image:'图片',video:'视频'};
+function assetUrl(r,preview=false){
+ const part=preview?'sample':'thumb';
+ if(r.folder||r.kind==='image')return '/material/'+part+'?id='+r.id+'&v='+(r.rev||'');
+ const path=!preview||isScene(r.id)&&!pageFor(r)?'thumb':r.id===state.mode&&!state.sleeping?'live':'sample';
+ return '/wall/'+path+'?id='+r.id+(isScene(r.id)?'&rev='+loopRevision(r.id):'')
+}
 function sampleWall(){
- const show=wallChoice&&$('wallDialog').open&&!document.hidden;
+ const show=wallChoice&&$('wallDialog').open&&!document.hidden&&!$('modal').open;
  $('sampleHint').hidden=!!show;
- const stream=show&&isScene(wallChoice.id)&&!state.videos[wallChoice.id]?'/wall/thumb?id=':
-  show&&wallChoice.id===state.mode&&!state.sleeping?'/wall/live?id=':'/wall/sample?id=';
- wallStream($('sampleImage'),show?stream+wallChoice.id+(isScene(wallChoice.id)?'&rev='+loopRevision(wallChoice.id):''):null);
+ wallStream($('sampleImage'),show?assetUrl(wallChoice,true):null);
+}
+function folderStatus(message=''){
+ $('folderStatus').hidden=!message;$('folderStatus').textContent=message
+}
+function switchSource(id){
+ source=id;$('wallSearch').value='';$('wallFilter').value='all';folderStatus();
+ selectWall(null);sourceButtons();wallList();$('wallGrid').scrollTop=0;
+}
+function sourceButtons(){
+ const nav=$('materialSources'),oldScroll=nav.scrollLeft;nav.replaceChildren();
+ function tab(id,title){
+  const b=btn(title,'sourceTab','',()=>switchSource(id));b.textContent=title;
+  b.setAttribute('aria-pressed',source===id);nav.append(b);return b
+ }
+ tab('all','全部');tab('local','本地导入');
+ if(workshopInstalled)tab('steam','Wallpaper Engine');
+ for(const f of folders){
+  const b=tab(f.id,f.name+' · '+f.count);b.title=f.name;
+  if(f.id===source){
+   const remove=btn('移除文件夹 '+f.name,'unlinkFolder',icon('x'),()=>{
+    modal('移除素材文件夹？','<p>只停止扫描此文件夹，保留原文件和已加入的页面。</p>',async()=>{
+     $('modal').close();
+     const res=await post({action:'removeFolder',id:f.id});
+     if(!res)return folderStatus('无法移除文件夹，请刷新重试。');
+     source='all';scanWall()
+    },'移除文件夹')
+   });remove.title='停止扫描，保留原文件和页面';nav.append(remove)
+  }
+ }
+ nav.scrollLeft=oldScroll;
+ nav.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});
+ const scene=workshopInstalled&&(source==='all'||source==='steam');
+ $('sceneFilter').hidden=!scene;
+ if(!scene&&$('wallFilter').value==='scene')$('wallFilter').value='all';
+ $('wallSearch').placeholder=scene?'搜索名称或订阅编号':'搜索文件名';
+}
+function filteredRows(){
+ const q=$('wallSearch').value.trim().toLowerCase(),filter=$('wallFilter').value;
+ return wallRows.filter(r=>(source==='all'||r.origin===source)&&
+  (r.name.toLowerCase().includes(q)||r.origin==='steam'&&r.id.replace(/^vs?/,'').includes(q))&&
+  (filter==='star'?wallStars.has(r.id):filter==='added'?!!pageFor(r):filter==='all'||mediaKind(r)===filter))
 }
 function wallList(){
- const q=$('wallSearch').value.trim().toLowerCase(),filter=$('wallFilter').value;
- const rows=wallRows.filter(r=>(r.name.toLowerCase().includes(q)||r.id.replace(/^vs?/,'').includes(q))&&
-  (filter==='star'?wallStars.has(r.id):filter==='added'?!!state.videos[r.id]:filter==='all'||isScene(r.id)===(filter==='scene')));
- const scenes=wallRows.filter(r=>isScene(r.id)).length;
- $('wallCount').textContent=wallRows.length?'本机有 '+scenes+' 个场景、'+(wallRows.length-scenes)+' 个视频 · 当前显示 '+rows.length+' 个':'没有找到已下载的壁纸，请检查 Steam 库后刷新。';
+ const rows=filteredRows(),active=folders.find(f=>f.id===source);
+ if(wallChoice&&!rows.some(r=>r.id===wallChoice.id))selectWall(null);
+ const warnings=folders.filter(f=>f.warning&&(source==='all'||source===f.id)).map(f=>f.name+' · '+f.warning);
+ $('wallCount').textContent='共 '+rows.length+' 项'+(active?' · 包含子文件夹，自动刷新':'')+(warnings.length?'　'+warnings.join(' / '):'');
  const grid=$('wallGrid'),scroll=grid.scrollTop;
  grid.replaceChildren();
+ if(!rows.length){
+  const empty=document.createElement('div');empty.className='noMaterials';
+  const filtered=$('wallFilter').value!=='all'||$('wallSearch').value.trim();
+  const title=filtered?'没有匹配的素材':source==='steam'?'还没有已下载的壁纸':active?'未找到支持的图片或视频':'添加你的第一份素材';
+  const tip=filtered?'试试其他名称或筛选条件。':source==='steam'?'请在 Steam 下载订阅后刷新。':active?'支持 JPG、PNG、WebP 和常见视频格式。':'导入单个文件，或添加一个文件夹，自动读取其中的图片和视频。';
+  empty.innerHTML=icon('folder')+'<strong>'+title+'</strong><span>'+tip+'</span>';grid.append(empty)
+ }
  for(const r of rows){
   const card=document.createElement('div');card.className='wallCard';
   const pick=btn('预览 '+r.name,'wallPick','<img loading="lazy" alt=""><span></span>',()=>selectWall(r));
   pick.dataset.id=r.id;pick.setAttribute('aria-pressed',r.id===wallChoice?.id);
-  pick.firstChild.src='/wall/thumb?id='+r.id+(isScene(r.id)?'&rev='+loopRevision(r.id):'');
-  pick.lastChild.textContent=r.name;
+  pick.firstChild.src=assetUrl(r);
+  pick.lastChild.textContent=r.name;pick.title=r.name;
   const star=btn((wallStars.has(r.id)?'取消收藏 ':'收藏 ')+r.name,'star',wallStars.has(r.id)?'★':'☆',()=>{
    if(wallStars.has(r.id))wallStars.delete(r.id);else wallStars.add(r.id);
    try{localStorage.setItem('wall-favourites',JSON.stringify([...wallStars]))}catch{}
    wallList()
   });
   star.setAttribute('aria-pressed',wallStars.has(r.id));card.append(pick,star);
-  const flag=document.createElement('small');flag.textContent=(isScene(r.id)?'场景':'视频')+(state.videos[r.id]?' · 已加入':'');card.append(flag);
+  const flag=document.createElement('small');flag.textContent=kindName[mediaKind(r)]+(pageFor(r)?' · 已加入':'');card.append(flag);
   grid.append(card);
  }
  grid.scrollTop=scroll;
@@ -65,24 +121,26 @@ function selectWall(row){
  const changed=wallChoice?.id!==row?.id;
  wallChoice=row;
  $('sampleName').textContent=row?.name||'';
- const scene=isScene(row?.id),job=state.conversion||{};
- const added=!!state.videos[row?.id];
+ const scene=isScene(row?.id),job=state.conversion||{},image=row?.kind==='image';
+ const added=!!pageFor(row);
+ $('materialImage').hidden=!image||added;
  $('loopControls').hidden=!scene;
  const seconds=state.loops?.[row?.id]?.seconds||5;
  if(scene&&(changed||job.busy&&job.id===row.id||added&&!job.busy))$('loopSeconds').value=job.busy&&job.id===row.id?job.seconds:seconds;
  $('addWall').disabled=!row||addingWall||(!added&&scene&&job.busy);
  $('addWall').textContent=added?'切换到此页':scene?(job.busy&&job.id===row.id?'转换中…':'转换并加入页面库'):'加入页面库';
- $('wallInfo').textContent=!row?'视频直接播放，场景在加入时转为本地循环视频。':scene?
-   (added?`当前循环 ${seconds} 秒。重录成功后替换视频，取景与小组件保留。`:'录制时请保持 Wallpaper Engine 运行。生成 1280 × 720 静音循环。'):
-   '直接读取本机 MP4，不复制文件。取消订阅或删除源文件后，将无法播放。';
- $('wallAction').textContent=scene&&job.id===row.id&&job.error?job.error:added?'切换后可设置取景和小组件。':
+ $('wallInfo').textContent=!row?'选择素材后可预览并加入页面库。':scene?
+   (added?'当前循环 '+seconds+' 秒。重录时保留取景与组件。':'录制时请保持 Wallpaper Engine 运行，生成 1280 × 720 静音循环。'):
+   image?(added?'已保存本机副本，切换页面后可调整布局。':'加入时保存图片副本，支持 8 MB、2400 万像素以内的图片。'):
+   '直接播放本机视频，不复制原文件。请保留原文件位置。';
+ $('wallAction').textContent=scene&&job.id===row.id&&job.error?job.error:added?'可在页面库中勾选加入轮换。':
   scene&&job.busy?'可关闭窗口，转换会在后台继续。':'预览和添加都不会切换实屏。';
  for(const b of $('wallGrid').querySelectorAll('.wallPick'))b.setAttribute('aria-pressed',b.dataset.id===row?.id);
  updateLength();sampleWall();
 }
 function conversionView(){
  const job=state.conversion||{},busy=!!job.busy;
- $('wallSummary').textContent=busy?'转换中':'视频与场景';
+ $('wallSummary').textContent=busy?'转换中':'图片与视频';
  $('wallJob').hidden=!busy;
  if(busy){
   $('jobName').textContent=job.title+' · '+job.seconds+' 秒';
@@ -96,22 +154,47 @@ function conversionView(){
   if($('wallDialog').open){wallList();selectWall(wallChoice)}
  }
 }
-async function scanWall(target){
- const id=++wallRequest;
- $('wallGrid').replaceChildren();selectWall(null);
- $('wallCount').textContent='正在读取本机 Steam 订阅…';
+
+async function scanWall(target,quiet=false){
+ const id=++wallRequest,focus=typeof target==='string'?target:wallChoice?.id;
+ scanning=true;
+ if(!quiet){$('wallGrid').replaceChildren();selectWall(null);$('wallCount').textContent='正在读取素材…'}
  try{
-  const r=await fetch('/api/wallpapers',{headers:{'X-Flow':token}});
+  const r=await fetch('/api/materials'+(quiet?'?folders':''),{headers:{'X-Flow':token}});
   if(!r.ok)throw Error();
   const data=await r.json();if(id!==wallRequest)return;
-  wallRows=data.videos;wallList();
-  const focus=typeof target==='string'?target:state.conversion?.busy?state.conversion.id:null;
-  if(focus){
-   const row=wallRows.find(r=>r.id===focus);
-   if(row){selectWall(row);$('wallGrid').querySelector('[data-id="'+focus+'"]')?.scrollIntoView({block:'nearest'})}
-   else $('wallAction').textContent='未找到原订阅，重新录制需要先下载场景。'
+  const snapshot=JSON.stringify([data.folders,data.items,data.links]);
+  if(quiet&&folderSnapshot===snapshot)return;
+  folderSnapshot=snapshot;
+  if(!quiet){workshopInstalled=data.installed;workshopRows=data.videos.map(r=>({...r,origin:'steam'}))}
+  folders=data.folders;
+  const files=data.items.map(r=>({...r,origin:r.folder,page:data.links[r.id]}));
+  const present=new Set(files.map(r=>r.page));
+  const local=Object.keys(state.pages).filter(k=>(k.startsWith('u')||isLocal(k))&&!present.has(k))
+    .map(k=>({id:k,origin:'local',name:state.pages[k],kind:isLocal(k)?'video':'image'}));
+  wallRows=[...files,...local,...workshopRows];
+  if(!['all','local',...(workshopInstalled?['steam']:[]),...folders.map(f=>f.id)].includes(source))source='all';
+  if(typeof target==='string'&&wallRows.some(r=>r.id===target)&&!filteredRows().some(r=>r.id===target)){
+   $('wallSearch').value='';$('wallFilter').value='all';source='all'
   }
- }catch{if(id===wallRequest)$('wallCount').textContent='读取失败，请刷新控制台后重试。'}
+  sourceButtons();wallList();
+  const row=filteredRows().find(r=>r.id===focus);
+  selectWall(row||null);
+  if(row&&!quiet)$('wallGrid').querySelector('[data-id="'+row.id+'"]')?.scrollIntoView({block:'nearest'});
+  if(!row&&isScene(focus))$('wallAction').textContent='未找到原订阅，重新录制需要先下载场景。'
+ }catch{if(id===wallRequest)$('wallCount').textContent='读取失败，请刷新控制台后重试。'}finally{if(id===wallRequest)scanning=false}
+}
+async function pickMaterialFolder(){
+ const button=$('pickFolder');button.disabled=true;
+ folderStatus('请在 Windows 窗口选择素材文件夹，包含子文件夹。');
+ try{
+  const r=await fetch('/api/control',{method:'POST',headers:{'Content-Type':'application/json','X-Flow':token},body:JSON.stringify({action:'pickFolder'})});
+  const data=await r.json();if(!r.ok)throw Error(data.error||'无法选择文件夹');
+  folderStatus();
+  if(!data.result||!$('wallDialog').open)return;
+  source=data.result;$('wallSearch').value='';$('wallFilter').value='all';selectWall(null);
+  await scanWall()
+ }catch(e){folderStatus(e.message)}finally{button.disabled=false}
 }
 function editWall(patch,title){
  const options=state.videos[selected];if(!options)return;
@@ -155,16 +238,30 @@ function wallView(movie){
 }
 function initWall(){
  try{for(const id of JSON.parse(localStorage.getItem('wall-favourites')||'[]'))wallStars.add(id)}catch{}
+ $('pickFolder').onclick=pickMaterialFolder;
+ $('modal').addEventListener('close',sampleWall);
+ const manual=$('import').onclick;
+ $('import').onclick=()=>{manual();sampleWall()};
+ let timer;
+ function beginLibrary(origin){
+  source=origin;folderStatus();clearInterval(timer);
+  timer=setInterval(async()=>{
+   if(!$('wallDialog').open||!folders.length||document.hidden||$('modal').open||addingWall||scanning||pollingFolders||$('pickFolder').disabled)return;
+   pollingFolders=true;try{await scanWall(null,true)}finally{pollingFolders=false}
+  },8000)
+ }
  $('workshop').onclick=()=>{
+  beginLibrary('all');
   $('wallSearch').value='';$('wallFilter').value='all';$('wallDialog').showModal();wallStream($('wallFrame'),null);wallStream($('layoutFrame'),null);scanWall()
  };
  $('wallClose').onclick=()=>$('wallDialog').close();
- $('wallDialog').onclose=()=>{wallRequest++;selectWall(null);$('wallGrid').replaceChildren();wallRows=[];styles()};
+ $('wallDialog').onclose=()=>{clearInterval(timer);scanning=false;wallRequest++;selectWall(null);$('wallGrid').replaceChildren();wallRows=[];workshopRows=[];folders=[];folderSnapshot='';styles()};
  $('wallFilter').onchange=$('wallSearch').oninput=wallList;
- $('wallReload').onclick=scanWall;
+ $('wallReload').onclick=()=>{folderStatus();scanWall()};
  $('loopSeconds').oninput=updateLength;
  for(const btn of $('loopPresets').children)btn.onclick=()=>{$('loopSeconds').value=btn.textContent;updateLength()};
  $('editLength').onclick=()=>{
+  beginLibrary('steam');
   $('wallSearch').value=selected.slice(2);$('wallFilter').value='scene';
   $('wallDialog').showModal();wallStream($('wallFrame'),null);wallStream($('layoutFrame'),null);scanWall(selected)
  };
@@ -180,12 +277,23 @@ function initWall(){
  $('addWall').onclick=async()=>{
   if(!wallChoice)return;
   const row=wallChoice;
-  if(state.videos[row.id]){
-   $('wallDialog').close();rot=false;choose(row.id);render();
-   $('rows').querySelector('[data-id="'+row.id+'"]')?.scrollIntoView({block:'nearest'});
+  const page=pageFor(row);
+  if(page){
+   $('wallDialog').close();rot=false;choose(page);render();
+   $('rows').querySelector('[data-id="'+page+'"]')?.scrollIntoView({block:'nearest'});
    return
   }
   addingWall=true;$('addWall').disabled=true;
+  if(row.folder){
+   let issue='';
+   const res=await post({action:'addMaterial',id:row.id,layout:$('materialLayout').value,fit:$('materialFit').value},null,msg=>{issue=msg});
+   addingWall=false;
+   if(!$('wallDialog').open)return;
+   if(res){row.page=res.result;wallList()}
+   selectWall(wallChoice);
+   if(wallChoice===row)$('wallAction').textContent=res?'已加入页面库，点击上方按钮切换。':issue||'添加失败，请检查文件。';
+   return
+  }
   const res=await post({action:'addVideo',id:row.id,seconds:isScene(row.id)?$('loopSeconds').valueAsNumber:undefined});
   addingWall=false;
   if(!$('wallDialog').open)return;

@@ -3,7 +3,28 @@
 #workshop:hover{border-color:#9794ff}
 #workshop svg{width:16px}
 #workshop+#tabs{margin:12px 0}
-#wallDialog{max-width:min(95vw,980px);max-height:94vh}
+#wallDialog{max-width:min(95vw,1024px);max-height:94vh}
+.materialHead{gap:12px}.materialHead h2{margin-right:auto}
+.materialHead .light{margin:0;color:var(--blue);background:var(--tint);padding:8px 12px}
+.materialHead #pickFolder{background:var(--blue);color:white}
+.materialHead #pickFolder:hover{background:#4238c9}
+#materialSources{display:flex;gap:6px;align-items:center;margin-top:18px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:thin;padding-bottom:9px}
+.sourceTab,.unlinkFolder{flex:none;padding:7px 12px;color:#636d85;font-size:13px}
+.sourceTab{display:block;max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sourceTab[aria-pressed=true]{background:var(--tint);color:#443ec4;font-weight:600}
+.unlinkFolder{margin-left:-15px;border-radius:0 9px 9px 0;background:var(--tint);height:34px;padding:0 8px}
+.unlinkFolder svg{width:14px}.unlinkFolder:hover{color:#c13842}
+#folderStatus{margin-top:10px;font-size:13px;color:#575fb3}
+.noMaterials{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:250px;color:var(--mute);text-align:center;border-radius:16px;border:1px dashed #d7dce9;background:#fafbfe;padding:20px}
+.noMaterials strong{color:var(--fg);font-size:15px}.noMaterials span{font-size:13px}
+.noMaterials svg{width:34px;height:34px;color:#8a85ec;margin-bottom:6px}
+#materialImage .field{margin:0 0 10px;font-size:13px}#materialImage select{width:65%}
+#wallSample img{min-width:0}
+@media(max-width:760px){
+ .materialHead{gap:4px}.materialHead h2{font-size:15px;gap:4px}.materialHead .light{padding:7px;font-size:12px}
+ #materialImage{grid-column:1/-1}.noMaterials{min-height:160px}
+ .materialHead h2 i{display:none}
+}
 .wallTools{display:flex;gap:12px;align-items:center;margin:18px 0 10px}
 .wallTools input{flex:1}.wallTools select{width:115px}.wallTools button{margin:0}
 #wallCount{margin:0 0 16px;text-align:left}
@@ -13,7 +34,7 @@
 #wallJob progress{grid-column:1/-1;width:100%;height:6px;accent-color:var(--blue)}
 #wallJob button{margin:0}
 .wallBrowser{display:grid;grid-template-columns:minmax(0,1fr) 265px;gap:22px}
-#wallGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(144px,1fr));gap:12px;padding:2px 9px 4px 2px;height:min(58vh,555px);min-height:384px;align-content:start;overflow:auto;scrollbar-width:thin}
+#wallGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(144px,1fr));gap:12px;padding:2px 9px 4px 2px;height:min(54vh,520px);min-height:330px;align-content:start;overflow:auto;scrollbar-width:thin}
 .wallCard{position:relative;min-width:0}
 .wallPick{display:block;padding:5px;width:100%;border:1px solid var(--line);border-radius:13px;text-align:left}
 .wallPick img{display:block;background:#eef1fb;width:100%;aspect-ratio:1.65;object-fit:cover;border-radius:9px}

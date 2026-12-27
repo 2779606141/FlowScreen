@@ -12,7 +12,7 @@ Turn a small display into a live dashboard for CPU and GPU activity, temperature
 
 **[Free layout](docs/desktop.md)** · Mix photos, videos, recorded scenes, the animated ribbon, charts, AI and live widgets on any desktop page. Drag and resize layers in the preview. Switch back to your original layout at any time.
 
-**[Local videos and Wallpaper Engine](docs/desktop.md)** · Pick a video with the Windows file dialog, play Workshop MP4s in place or record a 5–120 second scene loop. Drag to pan, scroll to zoom and place live clock and temperature widgets.
+**[Media library](docs/desktop.md)** · Browse images and videos in local folders and subfolders. With Wallpaper Engine installed, play Workshop MP4s in place or record a 5–120 second scene loop. Drag to pan, scroll to zoom and place live clock and temperature widgets.
 
 ### Choose your edition
 

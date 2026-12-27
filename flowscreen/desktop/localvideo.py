@@ -12,7 +12,7 @@ from ctypes import wintypes as wt
 from pathlib import Path
 
 from . import wallpaper as w
-from .appearance import store, atomic
+from .appearance import atomic, store
 
 
 class OpenFile(c.Structure):
@@ -86,10 +86,55 @@ def show_picker(send):
             ole.CoUninitialize()
 
 
-def choose():
+def folder_picker():
+    """Use Explorer's folder-only dialog in the disposable STA picker."""
+    from .winvideo import P, U, call, check, guid, interface
+
+    ole = c.WinDLL("ole32")
+    check(ole.CoInitializeEx(None, 2))
+    try:
+        with interface() as dialog, interface() as item:
+            check(
+                ole.CoCreateInstance(
+                    guid("dc1c5a9c-e88a-4dde-a5a1-60f82a20aef7"),
+                    None,
+                    1,
+                    guid("d57c7288-d4ad-4768-be02-9d969532d960"),
+                    c.byref(dialog),
+                )
+            )
+            options = U()
+            call(dialog, 10, (P,), c.byref(options))
+            # Pick folders, filesystem only, do not add to Recent.
+            call(dialog, 9, (U,), options.value | 0x20 | 0x40 | 0x02000000)
+            call(dialog, 17, (wt.LPCWSTR,), "FlowScreen · 选择素材文件夹（含子文件夹）")
+            try:
+                call(dialog, 3, (wt.HWND,), None)
+            except OSError as exc:
+                if "800704c7" in str(exc):
+                    return None
+                raise
+            call(dialog, 20, (P,), c.byref(item))
+            value = P()
+            call(item, 5, (U, P), 0x80058000, c.byref(value))
+            try:
+                return c.wstring_at(value)
+            finally:
+                ole.CoTaskMemFree(value)
+    finally:
+        ole.CoUninitialize()
+
+
+def choose(*, folder=False):
     python = Path(sys.executable).with_name("python.exe")
     with subprocess.Popen(
-        [str(python), "-B", "-m", "flowscreen.desktop.localvideo"],
+        [
+            str(python),
+            "-B",
+            "-m",
+            "flowscreen.desktop.localvideo",
+            *(["--folder"] if folder else []),
+        ],
         creationflags=subprocess.CREATE_NO_WINDOW,
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
@@ -116,6 +161,10 @@ def pick(ctrl):
     selected = choose()
     if not selected:
         return ""
+    return add(ctrl, selected)
+
+
+def add(ctrl, selected, asset=None):
     path = w.local_video(selected)
     key = "vl" + secrets.token_hex(12)
     w.REFERENCES.mkdir(parents=True, exist_ok=True)
@@ -140,7 +189,7 @@ def pick(ctrl):
         finally:
             player.close()
         with ctrl.lock:
-            ctrl.add_movie(key, path.stem[:32])
+            ctrl.add_movie(key, path.stem[:32], asset=asset)
     except Exception:
         forget(key)
         raise
@@ -160,4 +209,7 @@ if __name__ == "__main__":
 
     sent = threading.Event()
     threading.Thread(target=parent_closed, daemon=True).start()
-    show_picker(send)
+    if "--folder" in sys.argv:
+        send(folder_picker())
+    else:
+        show_picker(send)
