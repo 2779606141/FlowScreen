@@ -124,6 +124,8 @@ def preview(port, *, standalone=False, ready=None, stopped=None):
 
     # Only the standalone launcher owns both modes of its private workspace.
     panel.RES = DATA / ("studio" if standalone else "preview")
+    # Decoder children need the same scene revision as the preview controller.
+    os.environ["FLOWSCREEN_PREVIEW"] = "0" if standalone else "1"
     panel.CONF = panel.RES / "settings.json"
     panel.MEDIA = panel.RES / "media"
     renderer = Renderer(demo=True)

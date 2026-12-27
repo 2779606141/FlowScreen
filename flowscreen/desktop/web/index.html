@@ -7,7 +7,7 @@
 <div id="alert" hidden></div>
 <main class="wrap">
 <section class="library pane">
-<div class="heading"><h2><i data-i="library"></i>页面库</h2><button id="import" class="light" title="从本机导入图片"><i data-i="plus"></i>导入</button></div>
+<div class="heading"><h2><i data-i="library"></i>页面库</h2><button id="import" class="light" title="从本机导入图片或视频"><i data-i="plus"></i>导入</button></div>
 <button id="workshop" disabled><i data-i="movie"></i>Wallpaper Engine <span id="wallSummary">视频与场景</span><i data-i="right"></i></button>
 <div class="segments" id="tabs"><button id="all"></button><button id="rotation"></button></div>
 <div class="rows" id="rows"></div>
@@ -28,6 +28,7 @@
 <div class="heading"><h2><i data-i="tune"></i><span id="wallKind">全屏视频</span></h2><button id="resetVideo" class="light"><i data-i="undo"></i>重置</button></div>
 <div class="group">
 <label class="field">页面名称<input id="wallName" maxlength="32"></label>
+<button type="button" id="editLength" class="light" hidden></button>
 <h3>取景</h3>
 <label class="field">缩放<input type="range" min="100" max="200" id="wZoom"><output id="wRatio"></output></label>
 <label class="field">水平<input type="range" min="0" max="100" id="wX"><output id="wLeft"></output></label>
@@ -87,6 +88,12 @@
 <div id="wallSample"><img alt="" id="sampleImage" hidden><span id="sampleHint">选择壁纸，在这里预览</span></div>
 <strong id="sampleName"></strong>
 <p class="note" id="wallInfo">视频直接播放，场景在加入时转为本地循环视频。</p>
+<div id="loopControls" hidden>
+<div class="loopInput"><label for="loopSeconds">循环时长</label><input type="number" id="loopSeconds" min="5" max="120" step="1" required value="5"><span>秒</span></div>
+<div id="loopPresets" class="segments" aria-label="常用秒数"><button>5</button><button>10</button><button>15</button><button>30</button><button>60</button><button>120</button></div>
+<p id="loopTip" class="note"></p>
+<button class="light" id="recordAgain" hidden>重新录制</button>
+</div>
 <button class="primary" id="addWall" disabled>加入页面库</button>
 <p class="note" id="wallAction">预览和添加都不会切换实屏。</p>
 </aside>

@@ -15,14 +15,26 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-from .appearance import INK
+from .appearance import INK, RES, read
 from .config import DATA
 from .decoder import HEADER
 
 FPS = 15
-KEY = re.compile(r"vs?[0-9]{1,20}")
+WORKSHOP = re.compile(r"vs?[0-9]{1,20}")
+LOCAL = re.compile(r"vl[0-9a-f]{24}")
+KEY = re.compile(f"(?:{WORKSHOP.pattern}|{LOCAL.pattern})")
 SCENE = re.compile(r"vs[0-9]{1,20}")
 LOOPS = DATA / "scene-loops"
+REFERENCES = DATA / "local-videos"
+FORMATS = (".mp4", ".m4v", ".mov", ".mkv", ".avi", ".wmv", ".webm")
+
+
+def duration(seconds):
+    if type(seconds) is not int or not 5 <= seconds <= 120:
+        raise ValueError("循环时长应为 5～120 秒的整数")
+    return seconds
+
+
 DEFAULT = {
     "x": 50,
     "y": 50,
@@ -101,7 +113,7 @@ def local_file(folder, name, extensions):
 
 
 def project(root, key, *, discover=False):
-    if not isinstance(key, str) or not KEY.fullmatch(key):
+    if not isinstance(key, str) or not WORKSHOP.fullmatch(key):
         return None
     try:
         number = key[2:] if key.startswith("vs") else key[1:]
@@ -143,19 +155,47 @@ def subscription(key):
     raise ValueError("本机没有找到原视频，请检查 Steam 订阅是否已下载")
 
 
-def loop_path(key):
+def loop_path(key, revision=None):
     if not isinstance(key, str) or not SCENE.fullmatch(key):
         raise ValueError("场景编号无效")
-    return LOOPS / (key + ".mp4")
+    if revision is None:
+        # The recorder only publishes a new revision after verifying the MP4.
+        directory = (
+            DATA / "preview" if os.environ.get("FLOWSCREEN_PREVIEW") == "1" else RES
+        )
+        cfg = read(directory / "settings.json", {})
+        revision = cfg.get("videos", {}).get(key, {}).get("clip", "")
+    if revision and not re.fullmatch("[0-9a-f]{16}", revision):
+        raise ValueError("场景文件编号无效")
+    return LOOPS / (key + ("-" + revision if revision else "") + ".mp4")
 
 
 def resolve(key):
+    if isinstance(key, str) and LOCAL.fullmatch(key):
+        src = read(REFERENCES / (key + ".json"))
+        if not isinstance(src, str):
+            raise ValueError("找不到本地视频记录")
+        path = local_video(src)
+        return path, REFERENCES / (key + ".jpg"), path.stem
     if isinstance(key, str) and SCENE.fullmatch(key):
         clip = loop_path(key)
         if not clip.is_file():
             raise ValueError("场景尚未转换")
         return clip, clip.with_suffix(".jpg"), key[2:]
     return subscription(key)
+
+
+def local_video(source):
+    path = Path(source)
+    if (
+        not path.is_absolute()
+        or len(path.drive) != 2
+        or ":" in str(path)[2:]
+        or path.suffix.lower() not in FORMATS
+        or not path.is_file()
+    ):
+        raise ValueError("请选择本机上的视频文件")
+    return path
 
 
 def catalog():
@@ -425,10 +465,12 @@ class Player:
     def play(self, key):
         try:
             source = resolve(key)[0]
-        except ValueError:
+        except (ValueError, OSError):
             self.error = (
                 "请移除并重新添加场景"
                 if SCENE.fullmatch(key)
+                else "本地视频已移动或不可用"
+                if LOCAL.fullmatch(key)
                 else "原视频不在本机，请检查订阅"
             )
             return
@@ -459,6 +501,6 @@ class Player:
                     self.start = None
         except (ValueError, OSError, RuntimeError, OverflowError):
             if not self.stop.is_set():
-                self.error = "视频解码失败，请检查订阅或尝试其他壁纸"
+                self.error = "视频解码失败，请检查文件或视频编码"
         finally:
             self.replaying = False

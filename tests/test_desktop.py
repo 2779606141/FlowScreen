@@ -139,7 +139,7 @@ class Desktop(unittest.TestCase):
             c = self.ctrl
             with patch.object(c.conversion, "start") as start:
                 c.apply(dict(action="addVideo", id="vs123"))
-                start.assert_called_once_with("vs123")
+                start.assert_called_once_with("vs123", 5)
             self.assertNotIn("vs123", c.videos)
             clip = w.loop_path("vs123")
             clip.write_bytes(b"loop")
@@ -155,6 +155,62 @@ class Desktop(unittest.TestCase):
             c.apply(dict(action="remove", id="vs123"))
             self.assertFalse(clip.exists() or cover.exists())
             self.assertEqual(pkg.read_bytes(), b"original")
+
+    def test_re_record_preserves_previous_loop_on_save_error(self):
+        from flowscreen.desktop import wallpaper as w
+
+        c = self.ctrl
+        key = "vs123"
+        c.add_movie(key, "Lake")
+        self.assertEqual(c.state()["loops"][key]["seconds"], 5)
+        for bad in (4, 121, 5.1, True, "60"):
+            with self.assertRaises(ValueError):
+                c.apply(dict(action="recordScene", id=key, seconds=bad))
+        with patch.object(w, "LOOPS", self.p.RES):
+            old = w.loop_path(key, "")
+            old.write_bytes(b"original")
+            tmp = self.p.RES / "staged"
+            tmp.mkdir()
+            (tmp / "loop.mp4").write_bytes(b"longer")
+            (tmp / "cover.jpg").write_bytes(b"cover")
+            with (
+                patch.object(c, "save", side_effect=OSError("disk full")),
+                self.assertRaises(OSError),
+            ):
+                c.conversion.publish(key, "Lake", 120, tmp)
+            self.assertEqual(old.read_bytes(), b"original")
+            self.assertEqual(c.state()["loops"][key]["seconds"], 5)
+            self.assertEqual(list(self.p.RES.glob("*.mp4")), [old])
+
+    def test_local_video_reference(self):
+        from flowscreen.desktop import localvideo, wallpaper as w
+
+        c = self.ctrl
+        movie = self.p.RES / "选中的视频.mp4"
+        movie.write_bytes(b"original")
+        with (
+            patch.object(w, "REFERENCES", self.p.RES / "local-videos"),
+            patch.object(localvideo, "choose") as choose,
+        ):
+            choose.return_value = None
+            self.assertEqual(c.apply(dict(action="pickVideo"))["result"], "")
+            choose.return_value = str(movie)
+            with patch.object(w, "Player") as player:
+                player.return_value.error = "invalid"
+                with self.assertRaises(ValueError):
+                    c.apply(dict(action="pickVideo"))
+                self.assertFalse(list(w.REFERENCES.iterdir()))
+                player.return_value.error = ""
+                player.return_value.image = Image.new("RGB", (854, 480))
+                result = c.apply(dict(action="pickVideo"))
+            key = result["result"]
+            self.assertTrue(w.LOCAL.fullmatch(key))
+            self.assertNotIn(str(movie.parent), str(result))
+            self.assertEqual(w.resolve(key)[0], movie)
+            self.assertIn(key, self.p.Controller().videos)
+            c.apply(dict(action="remove", id=key))
+            self.assertFalse(list(w.REFERENCES.iterdir()))
+            self.assertEqual(movie.read_bytes(), b"original")
 
     def test_presets_and_scenes(self):
         from flowscreen.desktop import multitask

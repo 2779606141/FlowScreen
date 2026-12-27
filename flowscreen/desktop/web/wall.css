@@ -30,6 +30,16 @@
 #addWall:disabled{opacity:.55}
 #wallFrame{pointer-events:auto;cursor:grab;touch-action:none;user-select:none}
 #wallFrame:active{cursor:grabbing}
+#importType{margin-bottom:18px}
+#videoChoice .note{text-align:left;margin:14px 0}
+#pickTip{font-size:13px;overflow-wrap:anywhere}
+.loopInput{display:flex;align-items:center;gap:7px;font-size:13px}
+.loopInput input{width:72px;height:32px;margin-left:auto;font-variant-numeric:tabular-nums}
+#loopPresets{margin-top:8px}
+#loopPresets button{padding:0;height:28px;font-size:12px}
+#recordAgain,#editLength{width:100%;font-size:13px}
+#recordAgain{margin:0 0 10px}
+#recordAgain:disabled{opacity:.5}
 #videoPane input[type="range"]{flex:1;height:20px;accent-color:var(--blue);padding:0}
 #videoPane output{font-size:12px;color:var(--mute);width:36px;text-align:right;font-variant-numeric:tabular-nums}
 #videoPane #wSize{width:59%}
@@ -47,4 +57,6 @@
  #wallDetails{display:grid;grid-template-columns:112px minmax(0,1fr);column-gap:10px;align-items:center}
  #wallSample{grid-row:1/4}#wallDetails p:not(#wallAction){display:none}#wallDetails #wallAction,#sampleName{font-size:12px;margin:0}
  #addWall{height:36px}#videoPane{order:0}
+ #loopControls{grid-column:1/-1;grid-row:4;margin-top:10px}
+ #wallDetails #loopTip{display:block;font-size:12px}
 }

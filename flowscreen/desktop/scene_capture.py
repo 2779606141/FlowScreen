@@ -15,7 +15,6 @@ from . import wallpaper as w
 from .winencode import encoder
 
 SIZE = (1280, 720)
-FRAMES = w.FPS * 5
 OVERLAP = w.FPS
 
 
@@ -86,7 +85,8 @@ def report(**status):
     print(json.dumps(status), flush=True)
 
 
-def record(key, token):
+def record(key, token, seconds):
+    frames = seconds * w.FPS
     source = w.subscription(key)[0]
     capture = binding()
     engine, pid = running_engine()
@@ -177,7 +177,7 @@ def record(key, token):
             start = time.monotonic()
             updates = 0
             previous = 0
-            for i in range(FRAMES + OVERLAP):
+            for i in range(frames + OVERLAP):
                 check_cancel()
                 time.sleep(max(0, start + i / w.FPS - time.monotonic()))
                 frame = image()
@@ -191,12 +191,12 @@ def record(key, token):
                 if i < OVERLAP:
                     head.append(frame)
                 else:
-                    if i >= FRAMES:
-                        j = i - FRAMES
+                    if i >= frames:
+                        j = i - frames
                         frame = Image.blend(frame, head[j], (j + 1) / (OVERLAP + 1))
                     write(i - OVERLAP, frame)
                 if i % 5 == 4:
-                    report(progress=round(100 * (i + 1) / (FRAMES + OVERLAP)))
+                    report(progress=100 * (i + 1) // (frames + OVERLAP))
             if updates < 8:
                 raise ValueError(
                     "场景刷新过慢，请检查 Wallpaper Engine 的暂停设置后重试"
@@ -216,15 +216,22 @@ def record(key, token):
 def main():
     import re
 
-    key, token = sys.stdin.readline().strip().split()
+    key, token, length = sys.stdin.readline().strip().split()
     if not w.SCENE.fullmatch(key) or not re.fullmatch("[a-f0-9]{32}[a-z0-9_]+", token):
         return 1
     try:
-        record(key, token)
+        seconds = w.duration(int(length))
+        record(key, token, seconds)
         from .winvideo import frames
 
         clip = w.LOOPS / token / "loop.mp4"
-        if sum(1 for _ in frames(clip, w.FPS)) != FRAMES:
+        report(stage="正在校验视频")
+        count = 0
+        for _ in frames(clip, w.FPS):
+            count += 1
+            if count % w.FPS == 0 and (clip.parent / "cancel").exists():
+                raise ValueError("已取消转换")
+        if count != seconds * w.FPS:
             raise ValueError("视频帧数异常，请重试")
         report(done=True)
         return 0

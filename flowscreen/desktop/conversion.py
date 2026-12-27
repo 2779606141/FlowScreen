@@ -4,6 +4,7 @@ import json
 import subprocess
 import sys
 import threading
+import time
 import uuid
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -20,13 +21,18 @@ class Conversion:
         self.child = None
         self.folder = None
 
-    def start(self, key):
+    def start(self, key, seconds=5):
+        seconds = w.duration(seconds)
         if self.status.get("busy"):
             raise ValueError("已有场景正在转换，请稍后再试")
         title = w.subscription(key)[2][:32]
         self.stop.clear()
-        self.status = dict(id=key, title=title, busy=True, stage="准备转换")
-        self.thread = threading.Thread(target=self.run, args=(key, title), daemon=True)
+        self.status = dict(
+            id=key, title=title, busy=True, seconds=seconds, stage="准备转换"
+        )
+        self.thread = threading.Thread(
+            target=self.run, args=(key, title, seconds), daemon=True
+        )
         self.thread.start()
 
     def cancel(self):
@@ -51,11 +57,11 @@ class Conversion:
                 self.abort()
                 self.thread.join(1)
 
-    def run(self, key, title):
+    def run(self, key, title, seconds):
         pid = None
         token = uuid.uuid4().hex
         error = "场景转换失败，请检查 Wallpaper Engine 和窗口捕获权限"
-        timer = threading.Timer(35, self.abort)
+        timer = threading.Timer(35 + seconds * 2, self.abort)
         timer.daemon = True
         try:
             w.LOOPS.mkdir(parents=True, exist_ok=True)
@@ -81,7 +87,7 @@ class Conversion:
                     if self.stop.is_set():
                         self.abort()
                         return
-                    child.stdin.write(f"{key} {token}\n".encode("ascii"))
+                    child.stdin.write(f"{key} {token} {seconds}\n".encode("ascii"))
                     child.stdin.close()
                     done = False
                     for line in child.stdout:
@@ -102,10 +108,7 @@ class Conversion:
                 with self.ctrl.lock:
                     if self.stop.is_set():
                         return
-                    clip = w.loop_path(key)
-                    (folder / "cover.jpg").replace(clip.with_suffix(".jpg"))
-                    (folder / "loop.mp4").replace(clip)
-                    self.ctrl.add_movie(key, title)
+                    self.publish(key, title, seconds, folder)
                     error = ""
         except (OSError, ValueError, subprocess.SubprocessError):
             error = "无法保存场景，请检查磁盘空间和目录权限"
@@ -121,3 +124,45 @@ class Conversion:
                 error = "转换已停止或超时，请重试"
             with self.ctrl.lock:
                 self.status = dict(id=key, title=title, busy=False, error=error)
+
+    def publish(self, key, title, seconds, folder):
+        # A live decoder may still have the previous file open. Switch the
+        # settings pointer atomically, then let the renderer release that file.
+        old = self.ctrl.videos.get(key)
+        previous = w.loop_path(key, old.get("clip", "")) if old else None
+        revision = uuid.uuid4().hex[:16]
+        clip = w.loop_path(key, revision)
+        try:
+            (folder / "cover.jpg").replace(clip.with_suffix(".jpg"))
+            (folder / "loop.mp4").replace(clip)
+            if old:
+                self.ctrl.videos[key] = dict(old, clip=revision, seconds=seconds)
+                self.ctrl.save()
+            else:
+                self.ctrl.add_movie(key, title, clip=revision, seconds=seconds)
+        except Exception:
+            if old:
+                self.ctrl.videos[key] = old
+            discard(clip)
+            raise
+        if previous:
+            discard(previous)
+
+
+def discard(clip):
+    def remove():
+        try:
+            clip.unlink(missing_ok=True)
+            clip.with_suffix(".jpg").unlink(missing_ok=True)
+            return True
+        except OSError:
+            return False
+
+    def retry():
+        for _ in range(40):
+            time.sleep(0.5)
+            if remove():
+                break
+
+    if not remove():
+        threading.Thread(target=retry, daemon=True).start()

@@ -6,6 +6,23 @@ const wallRanges={zoom:['wZoom','wRatio'],x:['wX','wLeft'],y:['wY','wTop'],shade
 let wallRows=[],wallChoice=null,wallRequest=0,wallDrag=null,wallLast=0;
 let previousJob='',addingWall=false;
 const isScene=id=>id?.startsWith('vs');
+const isLocal=id=>id?.startsWith('vl');
+const loopRevision=id=>state.loops?.[id]?.revision||'';
+function updateLength(){
+ const key=wallChoice?.id;if(!isScene(key))return;
+ const input=$('loopSeconds'),n=input.valueAsNumber,valid=input.validity.valid,job=state.conversion||{};
+ const added=!!state.videos[key],busy=!!job.busy;
+ input.disabled=busy;
+ for(const btn of $('loopPresets').children){
+  btn.disabled=busy;
+  btn.setAttribute('aria-pressed',+btn.textContent===n)
+ }
+ $('loopTip').textContent=!valid?'请输入 5～120 的整数。':busy?'可在后台完成转换。':`预计需要约 ${Math.ceil(n*1.15+3)} 秒 · 可输入 5～120 秒`;
+ $('recordAgain').hidden=!added;
+ $('recordAgain').disabled=busy||!valid||addingWall;
+ $('recordAgain').textContent=busy&&job.id===key?'重新录制中…':valid?`重新录制为 ${n} 秒`:'重新录制';
+ if(!added)$('addWall').disabled=busy||!valid||addingWall;
+}
 const wallStars=new Set();
 function wallStream(img,url){
  if(!url){if(img.hasAttribute('src'))img.removeAttribute('src');img.hidden=true;return}
@@ -17,7 +34,7 @@ function sampleWall(){
  $('sampleHint').hidden=!!show;
  const stream=show&&isScene(wallChoice.id)&&!state.videos[wallChoice.id]?'/wall/thumb?id=':
   show&&wallChoice.id===state.mode&&!state.sleeping?'/wall/live?id=':'/wall/sample?id=';
- wallStream($('sampleImage'),show?stream+wallChoice.id:null);
+ wallStream($('sampleImage'),show?stream+wallChoice.id+(isScene(wallChoice.id)?'&rev='+loopRevision(wallChoice.id):''):null);
 }
 function wallList(){
  const q=$('wallSearch').value.trim().toLowerCase(),filter=$('wallFilter').value;
@@ -31,7 +48,7 @@ function wallList(){
   const card=document.createElement('div');card.className='wallCard';
   const pick=btn('预览 '+r.name,'wallPick','<img loading="lazy" alt=""><span></span>',()=>selectWall(r));
   pick.dataset.id=r.id;pick.setAttribute('aria-pressed',r.id===wallChoice?.id);
-  pick.firstChild.src='/wall/thumb?id='+r.id;
+  pick.firstChild.src='/wall/thumb?id='+r.id+(isScene(r.id)?'&rev='+loopRevision(r.id):'');
   pick.lastChild.textContent=r.name;
   const star=btn((wallStars.has(r.id)?'取消收藏 ':'收藏 ')+r.name,'star',wallStars.has(r.id)?'★':'☆',()=>{
    if(wallStars.has(r.id))wallStars.delete(r.id);else wallStars.add(r.id);
@@ -45,37 +62,41 @@ function wallList(){
  grid.scrollTop=scroll;
 }
 function selectWall(row){
+ const changed=wallChoice?.id!==row?.id;
  wallChoice=row;
  $('sampleName').textContent=row?.name||'';
  const scene=isScene(row?.id),job=state.conversion||{};
  const added=!!state.videos[row?.id];
+ $('loopControls').hidden=!scene;
+ const seconds=state.loops?.[row?.id]?.seconds||5;
+ if(scene&&(changed||job.busy&&job.id===row.id||added&&!job.busy))$('loopSeconds').value=job.busy&&job.id===row.id?job.seconds:seconds;
  $('addWall').disabled=!row||addingWall||(!added&&scene&&job.busy);
  $('addWall').textContent=added?'切换到此页':scene?(job.busy&&job.id===row.id?'转换中…':'转换并加入页面库'):'加入页面库';
  $('wallInfo').textContent=!row?'视频直接播放，场景在加入时转为本地循环视频。':scene?
-   (added?'本地循环 · 1280 × 720 · 5 秒。可随时重新取景，无需再次录制。':'当前显示封面。请保持 Wallpaper Engine 运行，转换约需 8 秒，生成 5 秒静音循环，保留完整横向画面。'):
+   (added?`当前循环 ${seconds} 秒。重录成功后替换视频，取景与小组件保留。`:'录制时请保持 Wallpaper Engine 运行。生成 1280 × 720 静音循环。'):
    '直接读取本机 MP4，不复制文件。取消订阅或删除源文件后，将无法播放。';
- $('wallAction').textContent=added?'切换后可设置取景和小组件。':scene&&job.id===row.id&&job.error?job.error:
+ $('wallAction').textContent=scene&&job.id===row.id&&job.error?job.error:added?'切换后可设置取景和小组件。':
   scene&&job.busy?'可关闭窗口，转换会在后台继续。':'预览和添加都不会切换实屏。';
  for(const b of $('wallGrid').querySelectorAll('.wallPick'))b.setAttribute('aria-pressed',b.dataset.id===row?.id);
- sampleWall();
+ updateLength();sampleWall();
 }
 function conversionView(){
  const job=state.conversion||{},busy=!!job.busy;
  $('wallSummary').textContent=busy?'转换中':'视频与场景';
  $('wallJob').hidden=!busy;
  if(busy){
-  $('jobName').textContent=job.title;
+  $('jobName').textContent=job.title+' · '+job.seconds+' 秒';
   $('jobStage').textContent=job.stage+(job.progress!=null&&job.progress<100?' · '+job.progress+'%':'');
   if(job.progress==null)$('jobBar').removeAttribute('value');else $('jobBar').value=job.progress;
  }
  const current=busy?job.id:'';
  if(current!==previousJob){
-  if(previousJob&&!busy&&job.id)notify(job.error||'场景已加入页面库 · '+job.title);
+  if(previousJob&&!busy&&job.id)notify(job.error||'场景已保存 · '+job.title);
   previousJob=current;
   if($('wallDialog').open){wallList();selectWall(wallChoice)}
  }
 }
-async function scanWall(){
+async function scanWall(target){
  const id=++wallRequest;
  $('wallGrid').replaceChildren();selectWall(null);
  $('wallCount').textContent='正在读取本机 Steam 订阅…';
@@ -84,7 +105,12 @@ async function scanWall(){
   if(!r.ok)throw Error();
   const data=await r.json();if(id!==wallRequest)return;
   wallRows=data.videos;wallList();
-  if(state.conversion?.busy)selectWall(wallRows.find(r=>r.id===state.conversion.id)||null)
+  const focus=typeof target==='string'?target:state.conversion?.busy?state.conversion.id:null;
+  if(focus){
+   const row=wallRows.find(r=>r.id===focus);
+   if(row){selectWall(row);$('wallGrid').querySelector('[data-id="'+focus+'"]')?.scrollIntoView({block:'nearest'})}
+   else $('wallAction').textContent='未找到原订阅，重新录制需要先下载场景。'
+  }
  }catch{if(id===wallRequest)$('wallCount').textContent='读取失败，请刷新控制台后重试。'}
 }
 function editWall(patch,title){
@@ -108,7 +134,9 @@ function wallView(movie){
  const frame=$('wallFrame');
  wallStream(frame,show?'/wall/live?id='+selected:null);
  if(!movie)return;
- $('wallKind').textContent=isScene(selected)?'场景循环':'全屏视频';
+ $('wallKind').textContent=isScene(selected)?'场景循环':isLocal(selected)?'本地视频':'全屏视频';
+ $('editLength').hidden=!isScene(selected);
+ if(isScene(selected))$('editLength').textContent='当前循环 '+(state.loops?.[selected]?.seconds||5)+' 秒 · 调整时长';
  const o=state.videos[selected];
  if(document.activeElement!==$('wallName'))$('wallName').value=state.pages[selected];
  for(const [key,[input,out]] of Object.entries(wallRanges)){
@@ -134,6 +162,20 @@ function initWall(){
  $('wallDialog').onclose=()=>{wallRequest++;selectWall(null);$('wallGrid').replaceChildren();wallRows=[];wallView(!!state.videos[selected])};
  $('wallFilter').onchange=$('wallSearch').oninput=wallList;
  $('wallReload').onclick=scanWall;
+ $('loopSeconds').oninput=updateLength;
+ for(const btn of $('loopPresets').children)btn.onclick=()=>{$('loopSeconds').value=btn.textContent;updateLength()};
+ $('editLength').onclick=()=>{
+  $('wallSearch').value=selected.slice(2);$('wallFilter').value='scene';
+  $('wallDialog').showModal();wallStream($('wallFrame'),null);scanWall(selected)
+ };
+ $('recordAgain').onclick=async()=>{
+  const row=wallChoice;
+  if(!isScene(row?.id)||!$('loopSeconds').reportValidity())return;
+  addingWall=true;updateLength();
+  const res=await post({action:'recordScene',id:row.id,seconds:$('loopSeconds').valueAsNumber});
+  addingWall=false;updateLength();
+  if(!res&&wallChoice===row)$('wallAction').textContent='无法重新录制，请检查原场景是否已下载。'
+ };
  $('cancelJob').onclick=()=>{if(state.conversion?.busy)post({action:'cancelConversion',id:state.conversion.id})};
  $('addWall').onclick=async()=>{
   if(!wallChoice)return;
@@ -144,7 +186,7 @@ function initWall(){
    return
   }
   addingWall=true;$('addWall').disabled=true;
-  const res=await post({action:'addVideo',id:row.id});
+  const res=await post({action:'addVideo',id:row.id,seconds:isScene(row.id)?$('loopSeconds').valueAsNumber:undefined});
   addingWall=false;
   if(!$('wallDialog').open)return;
   if(res)wallList();

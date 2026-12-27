@@ -43,13 +43,14 @@ class Renderer:
             )
         self.temps = temperatures
         self.count = -1
-        if self.movie and self.movie_id != key:
+        movie_id = (key, cfg.get("videos", {}).get(key, {}).get("clip"))
+        if self.movie and self.movie_id != movie_id:
             self.movie.close()
             self.movie = None
         if key in cfg.get("videos", {}):
             options = cfg["videos"][key]["options"]
             if not self.movie:
-                self.movie_id = key
+                self.movie_id = movie_id
                 self.movie = wallpaper.Player(key, options=options)
             else:
                 self.movie.view = wallpaper.Player.framing(options)

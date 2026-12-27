@@ -262,7 +262,7 @@ function move(k,to){const list=state.order.filter(x=>x!==k);list.splice(to,0,k);
 function choose(k){if(k===selected)return;selected=k;draft=state.styles[k];post({action:'show',id:k})}
 function rows(){
  const list=rot?state.order:Object.keys(state.pages);
- const key=JSON.stringify([rot,state.pages,state.mode,state.order,state.first,state.online,state.generation===state.ack,selected]);
+ const key=JSON.stringify([rot,state.pages,state.loops,state.mode,state.order,state.first,state.online,state.generation===state.ack,selected]);
  if(key!==rowsKey){
  rowsKey=key;
  $('copy').replaceChildren(new Option('从其他页面复制…',''),...Object.keys(state.pages).filter(k=>k!==selected && k!=='multi'&&!state.videos?.[k]).map(k=>new Option(state.pages[k],k)));
@@ -285,7 +285,7 @@ function rows(){
   if(rot){
    for(const d of [-1,1]){const a=btn((d<0?'上移':'下移')+name,'icon',icon(d<0?'up':'down'),()=>move(k,i+d));a.disabled=i+d<0||i+d>=list.length;r.append(a)}
   }else{
-   if(state.videos?.[k]&&!on&&k!==state.mode)r.append(btn('移除'+name,'icon',icon('trash'),()=>modal('移除壁纸页面',isScene(k)?'<p>移除此页、组件设置和本地生成的循环视频，保留 Steam 场景订阅。</p>':'<p>只移除本页和组件设置，保留 Steam 订阅和原视频。</p>',()=>{$('modal').close();post({action:'remove',id:k},'已移出页面库')},'移除')));
+   if(state.videos?.[k]&&!on&&k!==state.mode)r.append(btn('移除'+name,'icon',icon('trash'),()=>modal('移除视频页面',isScene(k)?'<p>移除此页、组件设置和本地生成的循环视频，保留 Steam 场景订阅。</p>':isLocal(k)?'<p>只移除此页和本地引用，保留原视频。</p>':'<p>只移除本页和组件设置，保留 Steam 订阅和原视频。</p>',()=>{$('modal').close();post({action:'remove',id:k},'已移出页面库')},'移除')));
    if(k.startsWith('u')&&!on&&k!==state.mode)r.append(btn('移除'+name,'icon',icon('trash'),()=>modal('移除图片','<p>将从页面库移除此素材，本机原图保留。</p>',()=>{$('modal').close();post({action:'remove',id:k},'已移出页面库')},'移除')));
    const add=btn((on?'移出轮换 · ':'加入轮换 · ')+name,'check',on?icon('check'):'',()=>playlist(on?state.order.filter(x=>x!==k):[...state.order,k]));
    add.setAttribute('aria-pressed',on);r.append(add)
@@ -306,11 +306,45 @@ function turn(d){const list=rot?state.order:Object.keys(state.pages),i=list.inde
 $('prev').onclick=()=>turn(-1);$('next').onclick=()=>turn(1);
 
 $('import').onclick=()=>{
- modal('导入图片','<label>选择本地图片<input type="file" id="file" accept="image/jpeg,image/png,image/webp"></label><img id="uploadPic" hidden alt="导入预览"><label class="field">页面名称<input id="filename" maxlength="16" placeholder="如 夜色"></label><label class="field">适配方式<select id="fit"><option value="contain">完整显示</option><option value="cover">居中裁剪</option></select></label><p class="note" id="filetip">中间区域 480 × 176 · JPG / PNG / WebP · 最大 8 MB</p>',async()=>{
+ let movie=false,added='';
+ modal('导入本地素材',`<div class="segments" id="importType"><button aria-pressed="true">图片</button><button id="importVideo" aria-pressed="false">视频</button></div>
+ <div id="imageChoice"><label>选择本地图片<input type="file" id="file" accept="image/jpeg,image/png,image/webp"></label><img id="uploadPic" hidden alt="导入预览"><label class="field">页面名称<input id="filename" maxlength="16" placeholder="如 夜色"></label><label class="field">适配方式<select id="fit"><option value="contain">完整显示</option><option value="cover">居中裁剪</option></select></label><p class="note" id="filetip">中间区域 480 × 176 · JPG / PNG / WebP · 最大 8 MB</p></div>
+ <div id="videoChoice" hidden><p>全屏静音循环，可拖动取景、滚轮缩放并添加小组件。</p><p class="note">MP4 / M4V / MOV / MKV / AVI / WMV / WebM<br>实际支持取决于 Windows 解码器，推荐 H.264 MP4。</p>
+ <p id="pickTip" role="status">选择文件后直接加入页面库，保留原视频位置，无需复制。添加不会切换实屏。</p></div>`,async()=>{
+   if(movie){
+    if(added){$('modal').close();rot=false;choose(added);render();return}
+    const tip=$('pickTip');
+    tip.textContent='请在 Windows 窗口选择视频，随后会检查能否播放。';
+    for(const b of $('importType').children)b.disabled=true;
+    // The OS dialog may stay open while the user continues editing other pages.
+    let res,problem;
+    try{
+     const r=await fetch('/api/control',{method:'POST',headers:{'Content-Type':'application/json','X-Flow':token},body:JSON.stringify({action:'pickVideo'})});
+     const data=await r.json();
+     if(!r.ok)throw Error(data.error||'无法导入，请重试。');
+     res=data;
+     if(res.result&&!pending)await refresh();
+    }catch(e){problem=e.message}
+    if(tip!==$('pickTip')||!$('modal').open)return;
+    if(!res?.result){
+     tip.textContent=res?'已取消选择，可以重新选择视频。':problem||'无法导入，请重试。';
+     for(const b of $('importType').children)b.disabled=false;
+     return
+    }
+    added=res.result;tip.textContent='已加入页面库 · '+res.pages[added];
+    $('ok').textContent='切换到此页';return
+   }
    const title=$('filename').value.trim();if(!title){$('filename').focus();return}
    const res=await post({action:'upload',data:$('uploadPic').src.split(',')[1],title,fit:$('fit').value});
    $('modal').close();if(res){rot=false;choose(res.result);$('rows').scrollTop=$('rows').scrollHeight;notify('已导入，勾选即可加入轮换')}
  },'加入页面库');
+ for(const b of $('importType').children)b.onclick=()=>{
+  movie=b.id==='importVideo';
+  for(const item of $('importType').children)item.setAttribute('aria-pressed',item===b);
+  $('imageChoice').hidden=movie;$('videoChoice').hidden=!movie;
+  $('ok').textContent=movie?'选择视频并加入':'加入页面库';
+  $('ok').disabled=!movie&&$('uploadPic').hidden
+ };
  $('ok').disabled=true;
  $('fit').onchange=()=>$('uploadPic').style.objectFit=$('fit').value;
  $('file').onchange=()=>{
@@ -340,7 +374,7 @@ function render(){
   $('status').textContent=state.sleeping?'实屏已熄屏':direct?(state.online==='simulator'?'本机预览':'USB 直连')+' · 全屏视频':'实屏未连接';
   $('sync').classList.toggle('ok',synced);
   $('sync').textContent=pending?'正在保存…':state.sleeping?'亮屏后恢复播放':synced?(state.online==='simulator'?'本机预览已更新':'已发送到水冷屏'):'等待画面…';
-  $('hint').textContent='Wallpaper Engine · 拖动取景 · 滚轮缩放';
+  $('hint').textContent=(isLocal(selected)?'本地视频':'Wallpaper Engine')+' · 拖动取景 · 滚轮缩放';
   lastId='';return
  }
  if(selected==='multi' && scenePin!==null){

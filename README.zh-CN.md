@@ -12,7 +12,7 @@
 
 ![使用演示数据的控制台](docs/studio.png)
 
-**[Wallpaper Engine 视频与场景](docs/desktop.md)** · 直读本机 MP4，或在添加场景时通过 Wallpaper Engine 自动录制宽屏循环。两种页面都能拖动取景、滚轮缩放、叠加时间与温度小组件、加入快捷键轮换。
+**[本地视频与 Wallpaper Engine](docs/desktop.md)** · 通过系统文件选择器导入视频、直读订阅 MP4，或录制 5～120 秒的场景循环。都能拖动取景、滚轮缩放、叠加时间与温度小组件、加入快捷键轮换。
 
 ## 选择工作台
 

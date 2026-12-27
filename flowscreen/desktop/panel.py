@@ -18,7 +18,7 @@ from PIL import Image, ImageDraw, ImageFont
 from . import liveface, scenes, wallpaper
 from .appearance import RES, WEB, atomic, png, read, store
 from .config import CODEX
-from .conversion import Conversion
+from .conversion import Conversion, discard
 from .multitask import Preview
 from .performance import display
 from .screen import card
@@ -237,6 +237,7 @@ class Controller:
         RES.mkdir(parents=True, exist_ok=True)
         self.lock = threading.RLock()
         self.conversion = Conversion(self)
+        self.picking = threading.Lock()
         self.online = ""
         self.error = ""
         self.revision = 0
@@ -255,6 +256,11 @@ class Controller:
                         "title": str(item["title"])[:32],
                         "options": wallpaper.checked(item["options"]),
                     }
+                    if wallpaper.SCENE.fullmatch(key) and item.get("clip"):
+                        self.videos[key].update(
+                            clip=item["clip"],
+                            seconds=wallpaper.duration(item["seconds"]),
+                        )
                 except (KeyError, TypeError, ValueError):
                     continue
         self.names = {
@@ -339,6 +345,11 @@ class Controller:
                 uiRev=web_version(),
                 pages=dict(self.names),
                 videos={k: v["options"] for k, v in self.videos.items()},
+                loops={
+                    k: dict(seconds=v.get("seconds", 5), revision=v.get("clip", ""))
+                    for k, v in self.videos.items()
+                    if wallpaper.SCENE.fullmatch(k)
+                },
                 conversion=self.conversion.status.copy(),
                 order=list(self.order),
                 first=self.first,
@@ -360,10 +371,10 @@ class Controller:
                 rev=self.revision,
             )
 
-    def add_movie(self, key, title):
+    def add_movie(self, key, title, **meta):
         if key in self.videos:
             return
-        self.videos[key] = {"title": title, "options": wallpaper.DEFAULT.copy()}
+        self.videos[key] = {"title": title, "options": wallpaper.DEFAULT.copy(), **meta}
         self.names[key] = title
         self.styles[key] = liveface.preset(key)
         try:
@@ -375,6 +386,16 @@ class Controller:
             raise
 
     def apply(self, data):
+        if data == {"action": "pickVideo"}:
+            from .localvideo import pick
+
+            if not self.picking.acquire(blocking=False):
+                raise ValueError("请先完成已打开的视频选择")
+            try:
+                key = pick(self)
+                return dict(**self.state(), result=key)
+            finally:
+                self.picking.release()
         with self.lock:
             action = data["action"]
             result = ""
@@ -421,9 +442,16 @@ class Controller:
                 result = data["id"]
                 if result not in self.videos:
                     if wallpaper.SCENE.fullmatch(result):
-                        self.conversion.start(result)
+                        self.conversion.start(result, data.get("seconds", 5))
                     else:
+                        if wallpaper.LOCAL.fullmatch(result):
+                            raise ValueError("请通过导入按钮选择本地文件")
                         self.add_movie(result, wallpaper.resolve(result)[2][:32])
+            elif action == "recordScene":
+                result = data["id"]
+                if result not in self.videos or not wallpaper.SCENE.fullmatch(result):
+                    raise ValueError("找不到已添加的场景")
+                self.conversion.start(result, data["seconds"])
             elif action == "cancelConversion":
                 if (
                     self.conversion.status.get("busy")
@@ -438,7 +466,7 @@ class Controller:
                 title = str(data.get("title", self.names[key])).strip()[:32]
                 if not title:
                     raise ValueError("请填写名称")
-                self.videos[key] = {"title": title, "options": options}
+                self.videos[key] = dict(self.videos[key], title=title, options=options)
                 self.names[key] = title
                 self.save()
             elif action == "upload":
@@ -454,6 +482,11 @@ class Controller:
             elif action == "remove":
                 k = data["id"]
                 if (
+                    self.conversion.status.get("busy")
+                    and self.conversion.status["id"] == k
+                ):
+                    raise ValueError("请先取消正在进行的转换")
+                if (
                     (k not in self.custom and k not in self.videos)
                     or k in self.order
                     or k == self.mode
@@ -461,15 +494,17 @@ class Controller:
                     raise ValueError("请先将素材移出轮换并切换到其他页面")
                 self.names.pop(k)
                 self.custom.pop(k, None)
-                self.videos.pop(k, None)
+                removed = self.videos.pop(k, None)
                 self.styles.pop(k)
                 self.save()
                 if wallpaper.SCENE.fullmatch(k):
-                    clip = wallpaper.loop_path(k)
-                    clip.unlink(missing_ok=True)
-                    clip.with_suffix(".jpg").unlink(missing_ok=True)
+                    discard(wallpaper.loop_path(k, removed.get("clip", "")))
                     if self.conversion.status.get("id") == k:
                         self.conversion.status = {}
+                if wallpaper.LOCAL.fullmatch(k):
+                    from .localvideo import forget
+
+                    forget(k)
                 if k.startswith("u"):
                     file = media_path(k)
                     if file.exists():
