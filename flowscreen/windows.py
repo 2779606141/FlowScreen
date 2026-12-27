@@ -2,12 +2,12 @@
 
 import ctypes as c
 import os
-import winreg
 import time
+import winreg
 
 from . import sensors
 from .core import number
-
+from .coretemp import core_temp
 
 U = c.c_uint32
 P = c.c_void_p
@@ -121,7 +121,10 @@ class Monitor:
         watts, vram = values["watts"], values["vram"]
         self.vram_total = values["vram_total"]
         ghz = None
-        if rows or sensors.service_online():
+        service = bool(rows) or sensors.service_online()
+        if not service and cpu_temp is None:
+            cpu_temp = core_temp()
+        if service:
             self._stop_nvml()
             self.tried_nvml = False
             self.missing_since = None

@@ -1,16 +1,16 @@
 """One logical 480x480 face. Native and software-only controllers share this renderer."""
 
-import struct
-import sys
 import threading
 import time
 
 from PIL import Image, ImageOps
 
 from ..core import Sampler
-from ..windows import Monitor
 from . import cards, layout, liveface, multitask, panel, wallpaper
 from .config import CODEX
+from .frame_inputs import FrameInputs, SharedMonitor
+from .frame_pipe import HEADER as HEADER
+from .frame_pipe import send_frames
 from .status import State
 
 
@@ -60,44 +60,6 @@ def fit_screen(pic, key, size):
         out.paste(block, ((w - block.width) // 2, round(top)))
         top += block.height + gap
     return out
-
-
-class SharedMonitor:
-    """One Windows counter set and hardware snapshot for USB, preview and HDMI readers."""
-
-    lock = threading.Lock()
-    readers = 0
-    monitor = None
-    last = None
-    values = None
-
-    def __init__(self):
-        cls = type(self)
-        with cls.lock:
-            if cls.monitor is None:
-                cls.monitor = Monitor()
-            cls.readers += 1
-        self.closed = False
-
-    def sample(self):
-        cls = type(self)
-        with cls.lock:
-            now = time.monotonic()
-            if cls.last is None or now - cls.last >= 0.35:
-                cls.values = cls.monitor.sample()
-                cls.last = now
-            self.vram_total = cls.monitor.vram_total
-            return cls.values.copy()
-
-    def close(self):
-        cls = type(self)
-        with cls.lock:
-            if not self.closed:
-                self.closed = True
-                cls.readers -= 1
-                if not cls.readers:
-                    cls.monitor.close()
-                    cls.monitor = cls.last = cls.values = None
 
 
 class Renderer:
@@ -225,6 +187,7 @@ class Renderer:
                     self.count = count
                 return image
 
+            inputs = FrameInputs(spec)
             lyric_options = (
                 cfg.get("lyricOnline") is True,
                 cfg.get("lyricRevision", 0),
@@ -239,10 +202,17 @@ class Renderer:
                     snap.stamp,
                     temperatures,
                     target,
+                    inputs=inputs,
                     lyric_options=lyric_options,
                 )
             return layout.compose(
-                spec, media, card, snap.stamp, temperatures, lyric_options=lyric_options
+                spec,
+                media,
+                card,
+                snap.stamp,
+                temperatures,
+                inputs=inputs,
+                lyric_options=lyric_options,
             )
         if key == "multi":
             return self.card(key, cfg, snap)
@@ -332,93 +302,9 @@ class Simulator:
             return self.pic if self.generation == gen else None
 
 
-HEADER = struct.Struct("<q32sii")
-
-
 def pipe(reader=None, writer=None, *, status=None):
-    """Sender asks for a frame, then receives its matching temperatures and pixels.
-
-    The portable WinUSB build runs this on a controller thread. The standalone
-    sender uses the same protocol with a dedicated child for older SDKs.
-    """
-    reader = reader or sys.stdin.buffer
-    writer = writer or sys.stdout.buffer
-    engine = None
-    preview = multitask.Preview()
-    try:
-        while command := reader.read(1):
-            if command == b"D":
-                if engine:
-                    engine.close()
-                    engine = None
-                preview.close()
-                continue
-            if command in (b"B", b"X", b"F"):
-                if status:
-                    status(
-                        {
-                            b"B": "屏幕正由其他程序使用。",
-                            b"X": "屏幕识别未通过，请核对型号和驱动。",
-                            b"F": "屏幕重连失败，请在托盘断开并重新连接。",
-                        }[command]
-                    )
-                continue
-            if command not in (b"R", b"T", b"P"):
-                raise ValueError("Unknown frame command")
-            target = (360, 960) if command == b"T" else None
-            try:
-                if engine is None:
-                    engine = Renderer()
-                cfg = panel.read(panel.CONF)
-                if not cfg:
-                    raise OSError("Settings unavailable")
-                pic = engine.compose(cfg, (39, 41) if command == b"P" else None, target)
-                key = cfg["last"]
-                generation = cfg["generation"]
-                spec = layout.active(cfg, key)
-                if spec or key == "multi" or key in cfg.get("videos", {}):
-                    preview.publish(pic, generation, engine.count)
-                else:
-                    preview.close()
-                if spec:
-                    key = "vlayout" if layout.animated(spec) else "layout"
-                header = HEADER.pack(generation, key.encode("ascii"), *engine.temps)
-                pixels = pic.tobytes("raw", "BGRX")
-                extra = (
-                    (engine.adapted or fit_screen(pic, cfg["last"], target)).tobytes(
-                        "raw", "BGRX"
-                    )
-                    if target
-                    else None
-                )
-                if len(pixels) != 480 * 480 * 4 or (
-                    target and len(extra) != 360 * 960 * 4
-                ):
-                    raise ValueError("Unexpected frame dimensions")
-            except Exception as exc:
-                # A failed frame must not desynchronise the next one or stop hotkeys.
-                print("Frame failed:", type(exc).__name__, file=sys.stderr, flush=True)
-                if engine:
-                    engine.close()
-                    engine = None
-                preview.close()
-                writer.write(HEADER.pack(-1, b"error", -1, -1))
-                writer.flush()
-                continue
-            for block in (header, pixels, extra):
-                if block:
-                    data = memoryview(block)
-                    while data:
-                        n = writer.write(data)
-                        if not n:
-                            raise BrokenPipeError
-                        data = data[n:]
-            del pixels, extra, pic, block, data
-            writer.flush()
-    finally:
-        preview.close()
-        if engine:
-            engine.close()
+    """Entry point used by the native sender and the embedded Windows launcher."""
+    send_frames(reader, writer, status=status, renderer=Renderer, fit_screen=fit_screen)
 
 
 if __name__ == "__main__":

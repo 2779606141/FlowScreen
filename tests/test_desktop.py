@@ -491,6 +491,39 @@ class Desktop(unittest.TestCase):
         self.assertEqual(band.size, (480, 192))
         self.assertEqual(band.getpixel((5, 1)), (0, 0, 0))
 
+    def test_legacy_temp_only_without_service(self):
+        from flowscreen import sensors, windows
+
+        with (
+            patch.object(sensors, "snapshot", return_value={}),
+            patch.object(sensors, "service_online", side_effect=[True, False]),
+            patch.object(windows, "core_temp", return_value=46) as legacy,
+            windows.Monitor() as monitor,
+        ):
+            self.assertIsNone(monitor.sample()["cpu_temp"])
+            legacy.assert_not_called()
+            self.assertEqual(monitor.sample()["cpu_temp"], 46)
+            legacy.assert_called_once()
+
+    def test_frame_input_is_lazy_and_shared(self):
+        from flowscreen.desktop import frame_inputs, layout, liveface
+
+        spec = layout.preset("glass",liveface.preset("glass"))
+        with (
+            patch.object(frame_inputs.music.reader,"get") as track,
+            patch.object(frame_inputs.sensors,"snapshot", return_value={}) as readings,
+            patch.object(frame_inputs.sensors,"widget",return_value=None),
+        ):
+            inputs = frame_inputs.FrameInputs(spec)
+            layout.compose(spec,None,None,"12:34",(41,42),inputs=inputs)
+            track.assert_not_called()
+            readings.assert_not_called()
+            inputs.sensor("one")
+            inputs.sensor("two")
+            readings.assert_called_once()
+            self.assertIs(inputs.track,inputs.track)
+            track.assert_called_once_with(1)
+
     def test_sensor_single_gpu_source(self):
         from flowscreen import sensors, windows
 
@@ -1125,7 +1158,7 @@ class Desktop(unittest.TestCase):
         out = io.BytesIO()
         status = []
         with (
-            patch.object(renderer, "Monitor", side_effect=Demo) as monitor,
+            patch("flowscreen.desktop.frame_inputs.Monitor", side_effect=Demo) as monitor,
             patch.object(renderer.multitask, "Preview"),
         ):
             renderer.pipe(io.BytesIO(b"RDTBP"), out, status=status.append)
@@ -1144,7 +1177,7 @@ class Desktop(unittest.TestCase):
     def test_shared_monitor_lifetime(self):
         from flowscreen.desktop import renderer
 
-        with patch.object(renderer, "Monitor") as monitor:
+        with patch("flowscreen.desktop.frame_inputs.Monitor") as monitor:
             sensor = monitor.return_value
             sensor.sample.return_value = {"cpu_temp": 45}
             a, b = renderer.Renderer(), renderer.Renderer()

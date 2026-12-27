@@ -8,11 +8,11 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps
 
-from .. import sensors
-from . import liveface, music, music_art, wallpaper
+from . import liveface, music_art, wallpaper
 from .appearance import INK
 from .catalog import CARDS as CARDS
 from .config import HOST
+from .frame_inputs import FrameInputs
 from .layout_model import editor_defaults as editor_defaults
 from .layout_model import preset as preset
 from .layout_model import validate as validate
@@ -247,12 +247,19 @@ def sensor_badge(label, text, look, ink, shade, width):
 
 
 def compose(
-    spec, media, card, stamp, temps, size=(480, 480), *, lyric_options=(False, 0)
+    spec,
+    media,
+    card,
+    stamp,
+    temps,
+    size=(480, 480),
+    *,
+    lyric_options=(False, 0),
+    inputs=None,
 ):
     out = Image.new("RGB", size, spec.get("background", "#000000"))
-    readings = None
-    track = None
-    now = time.monotonic()
+    if inputs is None:
+        inputs = FrameInputs(spec)
     for key in spec["order"]:
         item = spec["layers"][key]
         if not item["on"]:
@@ -273,25 +280,19 @@ def compose(
                     centering=(spec["panX"] / 100, spec["panY"] / 100),
                 )
         elif key in music_art.LAYERS:
-            if track is None:
-                track = music.reader.get(
-                    2 if spec["layers"].get("spectrum", {}).get("on") else 1
-                )
             cover = spec["layers"]["disc"]
             pic = music_art.draw(
                 key,
                 item,
-                track,
-                now,
+                inputs.track,
+                inputs.now,
                 width,
                 size,
                 lyric_options,
                 cover_style=cover["look"] if cover["on"] else None,
             )
         elif key.startswith("sensor_"):
-            if readings is None:
-                readings = sensors.snapshot()
-            row = sensors.widget(item["id"], readings)
+            row = inputs.sensor(item["id"])
             text = sensor_text(row, item["digits"])
             pic = sensor_badge(
                 item["label"], text, item["look"], item["ink"], item["shade"], width
