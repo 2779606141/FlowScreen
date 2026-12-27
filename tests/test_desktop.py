@@ -113,6 +113,49 @@ class Desktop(unittest.TestCase):
             self.assertEqual(src.read_bytes(), b"fixture")
             self.assertFalse(self.p.MEDIA.exists())
 
+    def test_scene_package_and_generated_loop(self):
+        from flowscreen.desktop import wallpaper as w
+
+        root = self.p.RES / "steam"
+        folder = root / "123"
+        folder.mkdir(parents=True)
+        pkg = folder / "gifscene.pkg"
+        pkg.write_bytes(b"original")
+        manifest = folder / "project.json"
+        manifest.write_text(
+            json.dumps(dict(type="Scene", file="gifscene.json", title="Lake"))
+        )
+        with (
+            patch.object(w, "libraries", return_value=[root]),
+            patch.object(w, "LOOPS", self.p.RES),
+        ):
+            self.assertEqual(w.catalog(), [dict(id="vs123", name="Lake")])
+            with self.assertRaises(ValueError):
+                w.resolve("vs123")
+            with self.assertRaises(ValueError):
+                w.subscription("v123")
+            with self.assertRaises(ValueError):
+                w.loop_path("vs123/../abc")
+            c = self.ctrl
+            with patch.object(c.conversion, "start") as start:
+                c.apply(dict(action="addVideo", id="vs123"))
+                start.assert_called_once_with("vs123")
+            self.assertNotIn("vs123", c.videos)
+            clip = w.loop_path("vs123")
+            clip.write_bytes(b"loop")
+            cover = clip.with_suffix(".jpg")
+            cover.write_bytes(b"preview")
+            c.add_movie("vs123", "Lake")
+            opts = dict(w.DEFAULT, x=75, zoom=150)
+            c.apply(dict(action="video", id="vs123", options=opts))
+            self.assertEqual(c.mode, "glass")
+            manifest.unlink()
+            self.assertEqual(w.resolve("vs123")[0], clip)
+            self.assertEqual(self.p.Controller().videos["vs123"]["options"], opts)
+            c.apply(dict(action="remove", id="vs123"))
+            self.assertFalse(clip.exists() or cover.exists())
+            self.assertEqual(pkg.read_bytes(), b"original")
+
     def test_presets_and_scenes(self):
         from flowscreen.desktop import multitask
 

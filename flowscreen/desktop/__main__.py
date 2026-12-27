@@ -154,6 +154,7 @@ def preview(port, *, standalone=False, ready=None, stopped=None):
         server.closing.set()
         server.shutdown()
         server.server_close()
+        ctrl.conversion.shutdown()
         renderer.close()
 
 

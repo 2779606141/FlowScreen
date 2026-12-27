@@ -67,7 +67,7 @@ def dimensions(reader):
         return w, h, stride.value
 
 
-def picture(buf, shape):
+def picture(buf, shape, edge):
     w, h, pitch = shape
     ptr, length = P(), U()
     call(buf, 3, (P, P, P), c.byref(ptr), None, c.byref(length))
@@ -78,7 +78,7 @@ def picture(buf, shape):
         planes = c.string_at(ptr, length.value)
     finally:
         call(buf, 4, ())
-    scale = min(1, 480 / min(w, h), 1440 / max(w, h))
+    scale = min(1, edge / min(w, h), 1440 / max(w, h))
     size = tuple(round(v * scale) for v in (w, h))
     y = Image.frombuffer("L", (w, h), planes, "raw", "L", pitch, 1).resize(
         size, Image.Resampling.BILINEAR
@@ -144,7 +144,9 @@ def duration(reader, ole):
     return 0
 
 
-def frames(path, fps, accelerated=True, *, low_latency=True, repeat=None, info=None):
+def frames(
+    path, fps, accelerated=True, *, low_latency=True, repeat=None, info=None, edge=480
+):
     """Yield (frame index, RGB image), skipping unneeded frames before transfer."""
     ole = c.WinDLL("ole32")
     mf = c.WinDLL("mfplat.dll")
@@ -166,7 +168,7 @@ def frames(path, fps, accelerated=True, *, low_latency=True, repeat=None, info=N
                 call(fmt, 24, (P, P), SUBTYPE, NV12)
                 if accelerated:
                     w, h, _ = dimensions(reader)
-                    scale = min(1, 480 / min(w, h), 1440 / max(w, h))
+                    scale = min(1, edge / min(w, h), 1440 / max(w, h))
                     sw, sh = (2 * round(x * scale / 2) for x in (w, h))
                     call(fmt, 22, (P, c.c_uint64), FRAME_SIZE, (sw << 32) + sh)
                 call(reader, 7, (U, P, P), VIDEO, None, fmt)
@@ -221,7 +223,7 @@ def frames(path, fps, accelerated=True, *, low_latency=True, repeat=None, info=N
                             continue
                         with interface() as buf:
                             call(sample, 41, (P,), c.byref(buf))
-                            pic = picture(buf, shape)
+                            pic = picture(buf, shape, edge)
                         yield offset + index, pic
                         last = index
         finally:

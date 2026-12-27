@@ -12,7 +12,7 @@
 
 ![使用演示数据的控制台](docs/studio.png)
 
-**[Wallpaper Engine 全屏视频](docs/desktop.md)** · 在 Windows 控制台的页面库中预览已下载的 MP4 订阅。直接读取原视频，可拖动取景、叠加时间与温度小组件、加入快捷键轮换。
+**[Wallpaper Engine 视频与场景](docs/desktop.md)** · 直读本机 MP4，或在添加场景时通过 Wallpaper Engine 自动录制宽屏循环。两种页面都能拖动取景、滚轮缩放、叠加时间与温度小组件、加入快捷键轮换。
 
 ## 选择工作台
 

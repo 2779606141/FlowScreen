@@ -18,7 +18,9 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 PYTHON = "python-3.13.17-embed-amd64.zip"
 PILLOW = "pillow-13.0.0-cp313-cp313-win_amd64.whl"
+CAPTURE = "windows_capture-2.0.1-cp39-abi3-win_amd64.whl"
 HASHES = {
+    CAPTURE: "209c2318e2168802b9afd1005e99499639e8835e71a1e188a3ddc77c7ccc3f04",
     PYTHON: "9e35319bffedab8b36ad44d8f377cb4f1733bcec257a0b6d04d94f01486ddb38",
     PILLOW: "9dda0788a9932776a75d8bcc020076edc308ce2508b51f6739a45e3158b3fc42",
 }
@@ -28,9 +30,10 @@ def dependency(cache, name):
     target = cache / name
     if not target.is_file():
         url = "https://www.python.org/ftp/python/3.13.17/" + name
-        if name == PILLOW:
+        if name in (PILLOW, CAPTURE):
+            source = "pillow/13.0.0" if name == PILLOW else "windows-capture/2.0.1"
             with urllib.request.urlopen(
-                "https://pypi.org/pypi/pillow/13.0.0/json", timeout=30
+                f"https://pypi.org/pypi/{source}/json", timeout=30
             ) as r:
                 url = next(
                     x["url"] for x in json.load(r)["urls"] if x["filename"] == name
@@ -78,6 +81,15 @@ def assemble(folder, cache):
     runtime.mkdir(parents=True)
     for name in HASHES:
         with ZipFile(dependency(cache, name)) as z:
+            if name == CAPTURE:
+                # Only use the raw HWND capture binding, without OpenCV or NumPy.
+                (runtime / "windows_capture.pyd").write_bytes(
+                    z.read("windows_capture/windows_capture.pyd")
+                )
+                (app / "LICENSE-windows-capture.txt").write_bytes(
+                    z.read("windows_capture-2.0.1.dist-info/licenses/LICENCE")
+                )
+                continue
             z.extractall(runtime)
     # The embeddable runtime's isolated ._pth includes only its own directory
     # and standard library. Never add the working directory or user site.

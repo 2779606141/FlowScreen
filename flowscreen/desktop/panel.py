@@ -18,6 +18,7 @@ from PIL import Image, ImageDraw, ImageFont
 from . import liveface, scenes, wallpaper
 from .appearance import RES, WEB, atomic, png, read, store
 from .config import CODEX
+from .conversion import Conversion
 from .multitask import Preview
 from .performance import display
 from .screen import card
@@ -235,6 +236,7 @@ class Controller:
     def __init__(self, initial=None):
         RES.mkdir(parents=True, exist_ok=True)
         self.lock = threading.RLock()
+        self.conversion = Conversion(self)
         self.online = ""
         self.error = ""
         self.revision = 0
@@ -337,6 +339,7 @@ class Controller:
                 uiRev=web_version(),
                 pages=dict(self.names),
                 videos={k: v["options"] for k, v in self.videos.items()},
+                conversion=self.conversion.status.copy(),
                 order=list(self.order),
                 first=self.first,
                 mode=self.mode,
@@ -356,6 +359,20 @@ class Controller:
                 error=self.error,
                 rev=self.revision,
             )
+
+    def add_movie(self, key, title):
+        if key in self.videos:
+            return
+        self.videos[key] = {"title": title, "options": wallpaper.DEFAULT.copy()}
+        self.names[key] = title
+        self.styles[key] = liveface.preset(key)
+        try:
+            self.save()
+        except Exception:
+            self.videos.pop(key)
+            self.names.pop(key)
+            self.styles.pop(key)
+            raise
 
     def apply(self, data):
         with self.lock:
@@ -402,15 +419,17 @@ class Controller:
                     raise
             elif action == "addVideo":
                 result = data["id"]
-                title = wallpaper.resolve(result)[2][:32]
                 if result not in self.videos:
-                    self.videos[result] = {
-                        "title": title,
-                        "options": wallpaper.DEFAULT.copy(),
-                    }
-                    self.names[result] = title
-                    self.styles[result] = liveface.preset(result)
-                    self.save()
+                    if wallpaper.SCENE.fullmatch(result):
+                        self.conversion.start(result)
+                    else:
+                        self.add_movie(result, wallpaper.resolve(result)[2][:32])
+            elif action == "cancelConversion":
+                if (
+                    self.conversion.status.get("busy")
+                    and self.conversion.status["id"] == data["id"]
+                ):
+                    self.conversion.cancel()
             elif action == "video":
                 key = data["id"]
                 if key not in self.videos:
@@ -445,6 +464,12 @@ class Controller:
                 self.videos.pop(k, None)
                 self.styles.pop(k)
                 self.save()
+                if wallpaper.SCENE.fullmatch(k):
+                    clip = wallpaper.loop_path(k)
+                    clip.unlink(missing_ok=True)
+                    clip.with_suffix(".jpg").unlink(missing_ok=True)
+                    if self.conversion.status.get("id") == k:
+                        self.conversion.status = {}
                 if k.startswith("u"):
                     file = media_path(k)
                     if file.exists():

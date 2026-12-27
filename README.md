@@ -10,7 +10,7 @@ Turn a small display into a live dashboard for CPU and GPU activity, temperature
 
 ![FlowScreen Studio with synthetic CPU and GPU data](docs/studio.png)
 
-**[Wallpaper Engine video pages](docs/desktop.md)** · Browse downloaded Workshop MP4s in Windows Desktop. Play directly from disk, crop to the full display and place optional clock and temperature widgets.
+**[Wallpaper Engine videos and scenes](docs/desktop.md)** · Play local Workshop MP4s directly or turn a scene into a silent widescreen loop using Wallpaper Engine. Drag to pan, scroll to zoom and place live clock and temperature widgets.
 
 ### Choose your edition
 

@@ -285,7 +285,7 @@ function rows(){
   if(rot){
    for(const d of [-1,1]){const a=btn((d<0?'上移':'下移')+name,'icon',icon(d<0?'up':'down'),()=>move(k,i+d));a.disabled=i+d<0||i+d>=list.length;r.append(a)}
   }else{
-   if(state.videos?.[k]&&!on&&k!==state.mode)r.append(btn('移除'+name,'icon',icon('trash'),()=>modal('移除视频页面','<p>只移除本页和组件设置，保留 Steam 订阅和原视频。</p>',()=>{$('modal').close();post({action:'remove',id:k},'已移出页面库')},'移除')));
+   if(state.videos?.[k]&&!on&&k!==state.mode)r.append(btn('移除'+name,'icon',icon('trash'),()=>modal('移除壁纸页面',isScene(k)?'<p>移除此页、组件设置和本地生成的循环视频，保留 Steam 场景订阅。</p>':'<p>只移除本页和组件设置，保留 Steam 订阅和原视频。</p>',()=>{$('modal').close();post({action:'remove',id:k},'已移出页面库')},'移除')));
    if(k.startsWith('u')&&!on&&k!==state.mode)r.append(btn('移除'+name,'icon',icon('trash'),()=>modal('移除图片','<p>将从页面库移除此素材，本机原图保留。</p>',()=>{$('modal').close();post({action:'remove',id:k},'已移出页面库')},'移除')));
    const add=btn((on?'移出轮换 · ':'加入轮换 · ')+name,'check',on?icon('check'):'',()=>playlist(on?state.order.filter(x=>x!==k):[...state.order,k]));
    add.setAttribute('aria-pressed',on);r.append(add)
@@ -340,7 +340,7 @@ function render(){
   $('status').textContent=state.sleeping?'实屏已熄屏':direct?(state.online==='simulator'?'本机预览':'USB 直连')+' · 全屏视频':'实屏未连接';
   $('sync').classList.toggle('ok',synced);
   $('sync').textContent=pending?'正在保存…':state.sleeping?'亮屏后恢复播放':synced?(state.online==='simulator'?'本机预览已更新':'已发送到水冷屏'):'等待画面…';
-  $('hint').textContent='Wallpaper Engine · 全屏循环 · 拖动画面调整取景';
+  $('hint').textContent='Wallpaper Engine · 拖动取景 · 滚轮缩放';
   lastId='';return
  }
  if(selected==='multi' && scenePin!==null){

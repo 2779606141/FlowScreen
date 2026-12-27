@@ -14,7 +14,8 @@ def main():
     from .winvideo import frames
 
     reader, writer = sys.stdin.buffer, sys.stdout.buffer
-    source = resolve(reader.readline(32).decode("ascii").strip())[0]
+    key = reader.readline(32).decode("ascii").strip()
+    source = resolve(key)[0]
 
     def repeat(count):
         writer.write(HEADER.pack(count, 0, 0, 0))
@@ -33,6 +34,7 @@ def main():
                     low_latency=low_latency,
                     repeat=repeat,
                     info=info,
+                    edge=720 if key.startswith("vs") else 480,
                 )
             ) as stream:
                 for index, image in stream:

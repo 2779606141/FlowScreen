@@ -7,6 +7,11 @@
 .wallTools{display:flex;gap:12px;align-items:center;margin:18px 0 10px}
 .wallTools input{flex:1}.wallTools select{width:115px}.wallTools button{margin:0}
 #wallCount{margin:0 0 16px;text-align:left}
+#wallJob{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 12px;background:var(--tint);border-radius:12px;padding:10px 14px;margin:0 0 12px;font-size:13px}
+#jobName{display:block;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+#jobStage{display:block;font-size:12px;color:var(--mute);margin-top:3px}
+#wallJob progress{grid-column:1/-1;width:100%;height:6px;accent-color:var(--blue)}
+#wallJob button{margin:0}
 .wallBrowser{display:grid;grid-template-columns:minmax(0,1fr) 265px;gap:22px}
 #wallGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(144px,1fr));gap:12px;padding:2px 9px 4px 2px;height:min(58vh,555px);min-height:384px;align-content:start;overflow:auto;scrollbar-width:thin}
 .wallCard{position:relative;min-width:0}
@@ -19,7 +24,7 @@
 .wallCard .star:hover,.wallCard .star[aria-pressed=true]{color:#ffcf62}
 .wallCard small{left:11px;font-size:11px;border-radius:6px;padding:3px 6px;pointer-events:none}
 #wallSample{aspect-ratio:1;background:linear-gradient(145deg,#181d33,#313857);border-radius:16px;display:grid;place-items:center;color:#c3c9e3;font-size:13px;overflow:hidden}
-#wallSample img{display:block;width:100%}
+#wallSample img{display:block;width:100%;height:100%;object-fit:contain;min-height:0}
 #sampleName{display:block;font-size:15px;margin:12px 0 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #wallDetails{min-width:0}#wallDetails .note{margin:8px 0 12px}
 #addWall:disabled{opacity:.55}

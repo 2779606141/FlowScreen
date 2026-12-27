@@ -25,17 +25,20 @@ The ZIP includes the Python runtime, Pillow and prebuilt display and keyboard he
 | 运行 | 玻璃动画 15 FPS，指标约每秒更新一次，当前进程内保留 61 个性能采样点 |
 | 电源 | 监听系统显示器状态，兼容已有的休眠与离家关屏联动 |
 
-## Wallpaper Engine · 全屏视频
+## Wallpaper Engine · 视频与场景
 
-1. 打开「页面库 → Wallpaper Engine」，按标题或订阅编号搜索，点星标收藏。每次打开都会重新读取本机 Steam 库，也能手动刷新。只列出已下载的 MP4 视频项目。场景和网页壁纸需要各自的渲染环境。
-2. 点缩略图可静音预览，点「加入页面库」保存引用。两步都不切换实屏。点「切换到此页」才会显示视频。勾选页面后可用右 Ctrl 和方向键切换。
-3. 默认按比例裁切铺满 480 × 480。拖动预览或调节缩放和偏移量取景。可以单独设置时间、CPU 和 GPU 温度的位置，也可点击「纯视频」。原有玻璃光带页保持独立。
-4. 播放时使用 Windows Media Foundation 直接读取 Steam 里的原视频，目标 15 FPS。优先使用硬件解码，软件解码可能增加 CPU 占用。需要系统安装相应的视频解码器。切到其他页面后释放播放器。关闭浏览器不影响实屏播放。
-5. FlowScreen 只保存订阅编号、页面名称和显示设置，收藏的编号保存在当前浏览器。视频不会复制或转码到磁盘。移除页面不会删除原文件或更改 Steam 订阅。若取消订阅导致原文件移除，需重新下载或从轮换列表移除该页。
+1. 打开「页面库 → Wallpaper Engine」，筛选本机已下载的场景或视频，按标题或订阅编号搜索。星标保存在当前浏览器。暂不支持网页和应用壁纸。
+2. **视频**。选中后可静音预览。点「加入页面库」只保存引用。播放时直读本机 MP4，取消订阅后若原文件被删除，需重新下载。
+3. **场景**。先启动 Steam 版 Wallpaper Engine，选中场景封面，点「转换并加入页面库」。转换时会短暂打开独立窗口并移到屏幕外，只捕获该窗口的画面。关闭网页不影响后台转换，也可在库内取消。一次转换一个场景。
+4. 添加不会切换实屏。点「切换到此页」后，拖动预览取景，滚轮或滑块缩放至 100%～200%。勾选页面即可加入快捷键轮换。时间和温度小组件独立保存，随时可切回「纯视频」。
+
+场景按 1280 × 720、15 FPS 渲染约 6 秒，首尾交叠 1 秒。生成的 5 秒静音 MP4 和封面保存在数据目录的 `scene-loops` 下。保留完整的 16:9 画面，其他比例的场景以 Wallpaper Engine 在此窗口中的构图为准。取景时才裁成 480 × 480。重新取景、重启或切换页面都无需重新录制。播放时可关闭 Wallpaper Engine。录制结果不保留实时交互，首尾过渡效果取决于素材。移除页面会删除生成的 MP4 和封面，保留原订阅。
+
+便携版已包含窗口捕获组件。Windows x64 源码安装可使用 `python -m pip install -e ".[scenes]"`。需要 Windows 窗口捕获和 Media Foundation H.264 编码器。若系统无法捕获或壁纸被暂停，请检查系统组件和 Wallpaper Engine 播放设置，并让两个程序以相同权限运行。若场景包含声音，转换时原程序可能播放声音，生成的视频只含画面。
 
 首轮播放仍需解码原分辨率的视频。实屏播放时，程序尝试把裁好的 480 × 480 背景帧用 JPEG 压缩后暂存在内存，细节可能略有损失。整段在 120 秒以内且能放进 48 MiB 帧缓存时，首轮结束后关闭解码进程，后续循环只读小帧。时间和温度仍实时绘制。更长或超出容量的视频继续直读原文件。缓存回放中重新取景会从头读取原片，切走后释放缓存和解码器，再次进入会重新解码。48 MiB 仅限制帧缓存，首轮解码和应用本身另占内存。
 
-Open **Wallpaper Engine** in the Windows page library to browse downloaded Steam Workshop MP4 videos, preview them silently and add references. Select the page to start full-screen playback. Drag to pan, adjust zoom and place clock and temperature widgets independently. This requires a compatible Windows Media Foundation decoder. No Steam credentials or additional media copies are needed. Removing a page leaves the original subscription untouched.
+Open **Wallpaper Engine** in the Windows page library. Videos are played directly from local MP4s. To add a scene, run Wallpaper Engine from Steam and select the conversion action. FlowScreen records only its named pop-out window at 1280 × 720 and 15 FPS, producing a five-second silent loop with a one-second crossfade. The local video and cover in `scene-loops` are removed with the page. Original subscriptions stay untouched. Playback works without the engine and does not retain interactive behavior. The Windows x64 portable build includes the capture binding. Source users can install the `scenes` extra. Requires Windows Graphics Capture and Media Foundation H.264 support.
 
 The first pass decodes the original resolution. Clips up to 120 seconds that fit a 48 MiB frame cache can then loop from cropped 480 × 480 JPEG backgrounds in memory, with a possible small loss of detail. Widgets stay live. Larger clips keep streaming from the original. Reframing a cached loop restarts decoding. Leaving the page releases the cache and the decoder. The cache limit excludes decoder and application memory.
 

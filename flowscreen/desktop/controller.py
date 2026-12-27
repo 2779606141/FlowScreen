@@ -306,6 +306,7 @@ def work(*, ready=None, stopped=None):
             server.closing.set()
             server.shutdown()
             server.server_close()
+            ctrl.conversion.shutdown()
         log("stopped")
 
 

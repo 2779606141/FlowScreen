@@ -16,8 +16,10 @@ FlowScreen Desktop  |  Windows x64
 7. 如需登录后静默启动，可把 FlowScreen.exe 的快捷方式放入 shell:startup，
    在快捷方式目标末尾加空格和 --background。退出快捷方式可用 --exit。
 
-8. 点页面库中的 Wallpaper Engine，预览已下载的 MP4，加入后再切换。
-   全屏视频直接读取 Steam 原文件。可拖动取景、调整时间和温度组件。
+8. 点页面库中的 Wallpaper Engine，可直接添加本机 MP4，或筛选「场景」并选中封面。
+   转换场景前请启动 Steam 版 Wallpaper Engine，点「转换并加入页面库」。
+   转换完成后点「切换到此页」。拖动取景、滚轮缩放，可开启时间和温度组件。
+   场景会保存为 5 秒静音循环，移除页面时删除本地生成的文件，保留原订阅。
 
 Extract the entire ZIP and double-click FlowScreen.exe. The Chinese-language desktop
 panel opens in the default browser. Right-click the purple system tray icon for
@@ -29,3 +31,4 @@ No vendor DLL, sensor driver or private configuration is included.
 https://github.com/2779606141/FlowScreen/blob/main/docs/desktop.md
 Project license: LICENSE. Python: runtime/LICENSE.txt. Pillow: runtime/pillow-*.dist-info/licenses/.
 Font license: runtime/flowscreen/desktop/fonts/OFL.txt.
+Window capture license: LICENSE-windows-capture.txt.

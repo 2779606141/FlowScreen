@@ -16,10 +16,13 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 from .appearance import INK
+from .config import DATA
 from .decoder import HEADER
 
 FPS = 15
-KEY = re.compile(r"v[0-9]{1,20}")
+KEY = re.compile(r"vs?[0-9]{1,20}")
+SCENE = re.compile(r"vs[0-9]{1,20}")
+LOOPS = DATA / "scene-loops"
 DEFAULT = {
     "x": 50,
     "y": 50,
@@ -97,20 +100,30 @@ def local_file(folder, name, extensions):
     return None
 
 
-def project(root, key):
+def project(root, key, *, discover=False):
     if not isinstance(key, str) or not KEY.fullmatch(key):
         return None
     try:
-        folder = (root / key[1:]).resolve()
-        if folder.parent != root.resolve() or folder.name != key[1:]:
+        number = key[2:] if key.startswith("vs") else key[1:]
+        folder = (root / number).resolve()
+        if folder.parent != root.resolve() or folder.name != number:
             return None
         manifest = local_file(folder, "project.json", {".json"})
         if not manifest or manifest.stat().st_size > 4_000_000:
             return None
         obj = json.loads(manifest.read_text(encoding="utf-8-sig"))
-        if not isinstance(obj, dict) or str(obj.get("type")).lower() != "video":
+        if not isinstance(obj, dict):
             return None
-        source = local_file(folder, obj.get("file"), {".mp4"})
+        kind = str(obj.get("type")).lower()
+        if kind == "scene" and (discover or SCENE.fullmatch(key)):
+            entry = obj.get("file")
+            if not isinstance(entry, str) or not entry.lower().endswith(".json"):
+                return None
+            source = local_file(folder, entry[:-5] + ".pkg", {".pkg"})
+        elif kind == "video" and not SCENE.fullmatch(key):
+            source = local_file(folder, obj.get("file"), {".mp4"})
+        else:
+            return None
         if source is None:
             return None
         preview = local_file(
@@ -122,12 +135,27 @@ def project(root, key):
         return None
 
 
-def resolve(key):
+def subscription(key):
     for root in libraries():
         result = project(root, key)
         if result:
             return result
     raise ValueError("本机没有找到原视频，请检查 Steam 订阅是否已下载")
+
+
+def loop_path(key):
+    if not isinstance(key, str) or not SCENE.fullmatch(key):
+        raise ValueError("场景编号无效")
+    return LOOPS / (key + ".mp4")
+
+
+def resolve(key):
+    if isinstance(key, str) and SCENE.fullmatch(key):
+        clip = loop_path(key)
+        if not clip.is_file():
+            raise ValueError("场景尚未转换")
+        return clip, clip.with_suffix(".jpg"), key[2:]
+    return subscription(key)
 
 
 def catalog():
@@ -136,12 +164,14 @@ def catalog():
         try:
             for folder in root.iterdir():
                 key = "v" + folder.name
-                row = project(root, key)
+                row = project(root, key, discover=True)
                 if row:
+                    if row[0].suffix.lower() == ".pkg":
+                        key = "vs" + folder.name
                     items[key] = {"id": key, "name": row[2]}
         except OSError:
             continue
-    return sorted(items.values(), key=lambda x: int(x["id"][1:]), reverse=True)
+    return sorted(items.values(), key=lambda x: int(x["id"].lstrip("vs")), reverse=True)
 
 
 def jpeg(pic):
@@ -152,7 +182,11 @@ def jpeg(pic):
 
 def thumb(key):
     try:
-        path = resolve(key)[1]
+        path = (
+            subscription(key)
+            if SCENE.fullmatch(key) and not loop_path(key).is_file()
+            else resolve(key)
+        )[1]
         if path and path.stat().st_size < 32 * 1024 * 1024:
             with Image.open(path, formats=("JPEG", "GIF", "PNG", "WEBP")) as pic:
                 if pic.width * pic.height <= 24000000:
@@ -357,7 +391,7 @@ class Player:
                     child.stdin.write(b"+")
                     child.stdin.flush()
                     continue
-                if not (0 < w <= 1440 and 0 < h <= 1440 and min(w, h) <= 480):
+                if not (0 < w <= 1440 and 0 < h <= 1440 and min(w, h) <= 720):
                     raise ValueError("Unexpected scaled size")
                 image = Image.frombytes("RGB", (w, h), child.stdout.read(w * h * 3))
                 current = self.view
@@ -392,7 +426,11 @@ class Player:
         try:
             source = resolve(key)[0]
         except ValueError:
-            self.error = "原视频不在本机，请检查订阅"
+            self.error = (
+                "请移除并重新添加场景"
+                if SCENE.fullmatch(key)
+                else "原视频不在本机，请检查订阅"
+            )
             return
         self.start = None
         try:
