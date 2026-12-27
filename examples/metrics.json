@@ -1,0 +1,5 @@
+{
+  "cpu": 37, "gpu": 68, "cpu_temp": 52, "gpu_temp": 61,
+  "ram": 14.6, "vram": 5.8, "watts": 175,
+  "active": 2, "waiting": 1, "weekly": 72
+}

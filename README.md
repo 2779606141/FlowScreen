@@ -1,0 +1,65 @@
+# FlowScreen
+
+[中文指南](README.zh-CN.md) · [Build an adapter](docs/adapters.md) · [MIT](LICENSE)
+
+Turn a small display into a live dashboard for CPU and GPU activity, temperatures, or local AI work. Try the browser studio with no hardware attached. Switch between a square, a round panel, landscape and portrait to see the same data laid out differently.
+
+![FlowScreen Studio with synthetic CPU and GPU data](docs/studio.png)
+
+### Try it in a minute
+
+Use Python 3.10+ in a virtual environment. Run these commands from the extracted project folder.
+
+```sh
+python -m pip install .
+python -m flowscreen
+```
+
+Open [127.0.0.1:17864](http://127.0.0.1:17864/). The initial graphs use **demo data**. Choose a panel, theme, temperature gauge and accent. Use Fullscreen on a small monitor or save a PNG. Stop the server with Ctrl+C.
+
+Studio works locally. Browser controls affect the current tab. They do not open a USB device or change an existing installation. Fullscreen fits the frame to the monitor. Use a matching aspect ratio to avoid black borders.
+
+### What works today
+
+| Destination | What you can do |
+| --- | --- |
+| Browser / HDMI secondary monitor | Preview, customize and go fullscreen. Only a loopback web server is used. |
+| PNG | Save one frame or replace a file continuously for another application that reloads it. |
+| JONSBO TX-360, 480 × 480 MSDisplay variant | **Experimental** Windows x64 output. Timing, rotation, pixel format and mock calls tested offline. Live USB on this Python port is unverified. Requires a matching user-supplied SDK. |
+| Other vendor USB controllers | Layout preview only. A compatible transport adapter is needed. |
+
+A profile describes geometry. Identical resolutions do not guarantee identical USB protocols. This first public version extracts reusable components from a personal Flow480 installation. It leaves out machine-specific startup tasks, elevated hotkeys, private task text and vendor binaries.
+
+### Real data
+
+```sh
+# Windows CPU load and memory. NVIDIA sensors and Core Temp are optional.
+python -m flowscreen --source windows
+
+# CPU load and memory via optional psutil
+python -m pip install ".[system]"
+python -m flowscreen --source system --profile landscape
+
+# Replace examples/metrics.json with your own local feed
+python -m flowscreen --source json --metrics examples/metrics.json --profile round
+
+# Explicit opt-in. Point to the local Codex home directory.
+python -m flowscreen --source none --codex ~/.codex --theme activity
+```
+
+The Windows reader uses Windows counters, NVIDIA NVML device 0 and the hottest valid Core Temp reading from an existing single-package mapping. No driver is installed. Missing values display as `--`. The performance chart stores 61 samples in memory and samples at most about once per second while frames are requested. Extra animation frames do not advance it.
+
+The optional Codex reader opens the local state database read-only and parses session events. It outputs counts of running and waiting tasks plus the last unexpired weekly allowance. It samples up to 16 recent threads for the most recently updated account. Internal file formats can change. A bounded initial read may miss older events. No conversation text goes into the frame. Do not expose the studio via a network proxy.
+
+### Export or extend
+
+```sh
+python -m flowscreen export --profile portrait --theme glass --out local/panel.png
+python -m flowscreen export --profile file --source windows --dial ticks --out local/live.png --frames 0
+python examples/custom.py
+python -m unittest discover -s tests -v
+```
+
+Export replaces the destination, so choose a dedicated filename. Zero frames means continuous output. The [extension guide](docs/adapters.md) covers profiles, rotation, sensors, custom themes, hardware precautions and USB testing. The [working example](examples/custom.py) plugs a timer and output adapter into the same renderer.
+
+Hardware reports and small, independently testable adapters are welcome. Include the panel model, orientation, resolution, OS and test results. Use synthetic screenshots. Keep private logs, SDK binaries and device serial numbers out of issues and pull requests.

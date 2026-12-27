@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FlowScreen Studio</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#f8fafc;background:#101316;font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+main,header,footer{max-width:1120px;margin:auto;padding:0 32px}header,footer,.row{display:flex;justify-content:space-between;align-items:center;gap:12px}
+header{height:92px}strong{font-weight:620;font-size:21px;letter-spacing:-.6px;display:flex;align-items:center;gap:12px}
+svg{color:#76e5ca}small,.meta{color:#9caab4;font-size:13px}.source{display:flex;gap:9px;align-items:center;color:#b6c7d2}
+.source:before{content:"";border-radius:50%;background:#74e7cf;width:7px;height:7px}
+main{display:grid;grid-template-columns:1fr 322px;gap:18px}
+section,aside{border:1px solid #2e353a;border-radius:22px;overflow:hidden;background:#181c20}
+section{display:flex;flex-direction:column;min-height:620px;background:radial-gradient(#292e34 .9px,transparent 1px) 50% 50%/17px 17px,#14181c}
+section .row{padding:19px 23px}#size{font:13px ui-monospace,Consolas,monospace;letter-spacing:.7px;color:#c1cdd5}
+aside{padding:23px 22px}h1{font-size:21px;font-weight:570;letter-spacing:-.4px;margin:0}
+label,legend{display:block;color:#b4c2cc;margin:21px 0 9px;font-size:13px;font-weight:550}
+fieldset{margin:21px 0 0;border:none;padding:0}legend{padding:0;margin:0 0 10px}
+button,select,a{font:inherit;color:inherit;border:1px solid #384149;background:#22282d;border-radius:10px;cursor:pointer;text-decoration:none;padding:9px 14px}
+button:hover,select:hover,a:hover{background:#303a40}
+select{width:100%;height:43px}button:focus-visible,a:focus-visible{outline:2px solid #93f5dd}
+#frame{display:grid;place-items:center;flex:1;min-height:0;padding:12px 28px 38px}
+img{display:block;max-height:min(60vh,535px);max-width:100%;border:1px solid #485156;box-shadow:0 0 0 8px #090c0e,0 20px 45px #06080aa3;background:black}
+#frame:fullscreen{padding:0;background:black}#frame:fullscreen img{width:100vw;height:100vh;max-height:none;object-fit:contain;border:0;box-shadow:none;border-radius:0!important}
+#themes{display:grid;gap:7px}#themes button{text-align:left;display:flex;align-items:center;gap:11px}
+button[aria-pressed=true]{border-color:#5a998b;background:#203632;color:#8ff4dc}
+#themes button:before{content:"";width:7px;height:7px;border:2px solid #6a767f;border-radius:50%}
+#themes button[aria-pressed=true]:before{background:currentColor;border-color:currentColor}
+#dials{display:flex;gap:6px}#dials button{flex:1;font-size:14px;padding:9px 4px}
+input{width:38px;height:29px;border:none;padding:0;background:none;cursor:pointer}#color{margin:23px 0;display:flex;align-items:center;justify-content:space-between}
+a{display:block;text-align:center;background:#85ead2;color:#0d2822;font-weight:620;border:none;padding:12px}a:hover{background:#aff8e7}
+footer{padding-top:20px;padding-bottom:20px}#full{padding:6px 12px;font-size:13px}
+@media(max-width:820px){main{grid-template-columns:1fr}main,header,footer{padding-left:16px;padding-right:16px}header{height:72px}section{min-height:345px}img{max-height:46vh}strong{font-size:18px}footer{flex-wrap:wrap}}
+</style>
+<header>
+<strong><svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><rect x="2" y="2" width="28" height="28" rx="9"/><path d="M8 19C14 19 11 11 17 11H24M15 21C21 21 18 15 24 15"/></svg>FlowScreen</strong>
+<small class="source" id="source">Local preview</small>
+</header>
+<main>
+<section><div class="row"><span id="size"></span><button id="full">⛶　Fullscreen</button></div>
+<div id="frame"><img id="display" alt="Live panel preview"></div></section>
+<aside><h1>Display studio</h1>
+<label for="profile">Panel</label><select id="profile"></select>
+<fieldset><legend>Theme</legend><div id="themes"></div></fieldset>
+<fieldset id="gauge"><legend>Temperature gauge</legend><div id="dials"></div></fieldset>
+<label id="color">Accent <input type="color" id="accent" value="#68e6cf"></label>
+<a id="save" download="flowscreen.png">Save frame</a>
+</aside>
+</main>
+<footer><small id="info">Viewer orientation · No USB connection</small><small>FlowScreen　/　01</small></footer>
+<script>
+const $=id=>document.getElementById(id);
+const names={glass:'Glass wave',performance:'Performance',activity:'AI activity',ring:'Ring',ticks:'Ticks',bar:'Bar'};
+let cfg, timer, version=0;
+function group(id,key,items){
+ for(const value of items){
+  const b=document.createElement('button'); b.textContent=names[value]||value;b.dataset.value=value;
+  b.onclick=()=>{cfg[key]=value;refresh()}; $(id).append(b)
+ }
+}
+function refresh(){
+ clearTimeout(timer);
+ const [w,h,shape]=cfg.profiles[cfg.profile];
+ $('size').textContent=w+' × '+h+'  /  '+shape.toUpperCase();
+ for(const [id,key] of [['themes','theme'],['dials','dial']]){
+  for(const b of $(id).children)b.setAttribute('aria-pressed',b.dataset.value===cfg[key])
+ }
+ $('gauge').hidden=cfg.theme==='activity';
+ const url='/frame.png?'+new URLSearchParams({profile:cfg.profile,theme:cfg.theme,accent:cfg.accent,dial:cfg.dial,v:++version});
+ const frame=new Image(),current=version;
+ frame.onload=()=>{
+  if(current!==version)return;
+  frame.onload=null;frame.id='display';frame.alt='Live panel preview';
+  frame.style.borderRadius=shape==='round'?'50%':'10px';
+  $('display').replaceWith(frame);
+  $('info').textContent='Viewer orientation · No USB connection';
+  timer=setTimeout(refresh,cfg.theme==='glass'?160:1000)
+ };
+ frame.onerror=()=>{if(current===version){$('info').textContent='Preview unavailable · Retrying';timer=setTimeout(refresh,2500)}};
+ frame.src=url
+}
+async function init(){
+ cfg=await (await fetch('/config')).json();
+ $('source').textContent=cfg.source==='demo'?'Demo data':'Local · '+cfg.source;
+ for(const [key,[w,h]] of Object.entries(cfg.profiles)){
+  $('profile').add(new Option(key[0].toUpperCase()+key.slice(1)+'   ·   '+w+' × '+h,key))
+ }
+ $('profile').value=cfg.profile;
+ $('profile').onchange=e=>{cfg.profile=e.target.value;refresh()};
+ $('accent').value=cfg.accent;
+ $('accent').onchange=e=>{cfg.accent=e.target.value;refresh()};
+ group('themes','theme',cfg.themes);group('dials','dial',['ring','ticks','bar']);
+ $('full').onclick=()=>$('frame').requestFullscreen();
+ $('save').onclick=()=>{
+  const c=document.createElement('canvas'),img=$('display');
+  c.width=img.naturalWidth;c.height=img.naturalHeight;
+  c.getContext('2d').drawImage(img,0,0);$('save').href=c.toDataURL()
+ };
+ refresh()
+}
+init()
+</script>
+</html>

@@ -1,0 +1,49 @@
+# FlowScreen · 水冷屏与小屏仪表盘
+
+[English](README.md) · [设备适配指南](docs/adapters.md) · [MIT 许可](LICENSE)
+
+从一个 480 × 480 水冷屏项目中提取的独立版本。可以用浏览器预览性能曲线、动态光带和 AI 活动页，切换圆环、刻度环或横条，并调整配色。不同形状的屏幕会重新排列内容。
+
+![使用演示数据的控制台](docs/studio.png)
+
+## 从这里开始
+
+准备 Python 3.10 或更高版本，建议使用虚拟环境。在解压后的项目目录中运行以下命令。
+
+```powershell
+python -m pip install .
+python -m flowscreen
+```
+
+打开 [本机工作台](http://127.0.0.1:17864/)。默认使用演示数据，选中设备也只在网页中预览。接了 HDMI 小屏的话，把窗口拖到对应屏幕，再点 Fullscreen。点击 Save frame 可保存图片。按 Ctrl+C 退出服务。
+
+## 接入真实数据
+
+```powershell
+# Windows 读数
+python -m flowscreen --source windows
+
+# 读取自定义 JSON 数据
+python -m flowscreen --source json --metrics examples/metrics.json --profile round
+
+# 显示本机 Codex 的运行数、待处理数和本周剩余额度
+python -m flowscreen --source none --codex "$HOME/.codex" --theme activity
+
+# 输出一张图片，路径相同时会替换旧文件
+python -m flowscreen export --profile landscape --source windows --out local/panel.png
+```
+
+Windows 模式直接获取 CPU 占用率和内存数据。GPU 数据来自 NVIDIA 驱动中的 NVML，CPU 温度取自已运行的 Core Temp 共享内存。程序不会安装驱动，缺少读数会显示双横线。其他系统可安装 `python -m pip install ".[system]"` 后使用 `--source system` 获取 CPU 占用率和内存。
+
+Codex 数据源需要显式开启。它以只读方式检查本地数据库和会话事件，仅把汇总数字交给界面。统计范围为最近更新账号的近期任务，最多检查 16 条会话，记录格式变化或超长任务可能造成漏计。周额度取最近一次未过期的记录，可能存在延迟。
+
+## 支持哪些设备
+
+- 浏览器和系统能识别的扩展显示器可直接使用。浏览器设置只在当前标签页内生效。
+- 方屏、圆屏、横屏和竖屏可以通过配置文件适配。按设备实际安装方向设置旋转和边距。
+- 乔思伯 TX-360 的 480 × 480 MSDisplay 版本有实验性 USB 适配器。新实现已做离线验证，尚未实机验收。需自行提供匹配的原厂组件。
+- 新品牌需要先确认通信协议。能上传 GIF 或视频，并不意味着该型号能接收实时画面。支持重新加载 PNG 的软件可使用连续文件输出。
+
+公开版暂未移植私人安装中的全局热键、管理员登录任务和显示会话原文的功能。欢迎提交设备适配和主题。请附型号、分辨率、安装方向和实测情况，避免上传私有日志、会话、序列号或厂商二进制文件。
+
+参考 [自定义数据源、主题和输出示例](examples/custom.py) 以及 [适配指南](docs/adapters.md)。
