@@ -2,13 +2,17 @@
 
 [中文指南](README.zh-CN.md) · [Build an adapter](docs/adapters.md) · [MIT](LICENSE)
 
+**[Download FlowScreen Desktop for Windows x64](https://github.com/2779606141/FlowScreen/releases/latest/download/FlowScreen-Windows-x64.zip)** · [Release notes and checksum](https://github.com/2779606141/FlowScreen/releases/latest)
+
+Extract the entire ZIP and double-click **FlowScreen.exe**. The Chinese-language dashboard opens in your browser. No Python installation or compilation required. Right-click the purple tray icon to connect a supported cooler, opt in to Codex or quit. The first launch previews locally without USB. Physical output requires a matching TX-360 variant and its original SDK. [Desktop guide](docs/desktop.md)
+
 Turn a small display into a live dashboard for CPU and GPU activity, temperatures, or local AI work. Try the browser studio with no hardware attached. Switch between a square, a round panel, landscape and portrait to see the same data laid out differently.
 
 ![FlowScreen Studio with synthetic CPU and GPU data](docs/studio.png)
 
 ### Choose your edition
 
-- **[Windows Desktop](docs/desktop.md)** · Run `python -m flowscreen.desktop preview` after installation. Full 480 × 480 controller with six pages, custom images, per-page settings, eight adaptive AI layouts, playlists, optional game hotkeys and native USB output.
+- **[Windows Desktop](docs/desktop.md)** · Full 480 × 480 controller with six pages, custom images, per-page settings, eight adaptive AI layouts, playlists, optional game hotkeys and native USB output.
 - **Portable Studio** · Run `python -m flowscreen` for responsive panel layouts, fullscreen and file output.
 
 ### Try Portable Studio in a minute

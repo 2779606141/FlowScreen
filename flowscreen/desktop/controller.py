@@ -96,7 +96,7 @@ def launch_arrows():
     )
 
 
-def start():
+def start(*, ready=None, stopped=None):
     root.mkdir(exist_ok=True, parents=True)
     kernel.CreateMutexW.restype = wt.HANDLE
     mutex = kernel.CreateMutexW(None, False, r"Local\FlowScreen.Controller")
@@ -106,7 +106,7 @@ def start():
         kernel.CloseHandle(mutex)
         return
     try:
-        work()
+        work(ready=ready, stopped=stopped)
     finally:
         ticket.unlink(missing_ok=True)
         kernel.CloseHandle(mutex)
@@ -223,7 +223,7 @@ class GameKeys:
         return False
 
 
-def work():
+def work(*, ready=None, stopped=None):
     ctrl = panel.Controller(
         "perf"
         if "--performance" in sys.argv
@@ -249,7 +249,9 @@ def work():
     game_keys = GameKeys()
     log("Studio direct " + ctrl.mode)
     try:
-        while True:
+        if ready:
+            ready(server.server_port)
+        while stopped is None or not stopped():
             t = time.monotonic()
             while user.PeekMessageW(ct.byref(msg), None, 0, 0, 1):
                 if msg.message == 0x8057:
@@ -293,6 +295,12 @@ def work():
                 0x04FF,
             )
     finally:
+        if stopped is not None and display.launcher is not None:
+            display.stop.write_bytes(b"1")
+            try:
+                display.launcher.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                log("Sender still closing")
         game_keys.close()
         if server:
             server.shutdown()

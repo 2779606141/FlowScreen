@@ -2,13 +2,19 @@
 
 [English](README.md) · [设备适配指南](docs/adapters.md) · [MIT 许可](LICENSE)
 
+**[下载 Windows x64 完整版 ZIP](https://github.com/2779606141/FlowScreen/releases/latest/download/FlowScreen-Windows-x64.zip)** · [版本说明与校验文件](https://github.com/2779606141/FlowScreen/releases/latest)
+
+完整解压后双击 **FlowScreen.exe**，浏览器会自动打开中文控制台。无需安装 Python 或编译。第一次启动只做本机预览，无需水冷屏。右键系统托盘里的紫色图标可连接实屏、启用 Codex 或退出。
+
+实屏目前只适配乔思伯 TX-360 的特定 480 × 480 MSDisplay 版本，需要本机原厂 DLL。CPU 温度可选用 Core Temp。[查看连接和更新方法](docs/desktop.md)
+
 从一个 480 × 480 水冷屏项目中提取的独立版本。可以用浏览器预览性能曲线、动态光带和 AI 活动页，切换圆环、刻度环或横条，并调整配色。不同形状的屏幕会重新排列内容。
 
 ![使用演示数据的控制台](docs/studio.png)
 
 ## 选择工作台
 
-- **[Windows 完整控制台](docs/desktop.md)** 适用于 480 × 480 布局，安装后运行 `python -m flowscreen.desktop preview`。支持 6 个页面、素材库、页面轮换、独立外观、8 种 AI 布局、游戏快捷键和电源联动。预览默认不接管 USB。完整会话信息需单独开启。
+- **[Windows 完整控制台](docs/desktop.md)** 适用于 480 × 480 布局，支持 6 个页面、素材库、页面轮换、独立外观、8 种 AI 布局、可选游戏快捷键和电源联动。完整会话信息需单独开启。
 - **通用工作台** 支持多种尺寸、全屏与文件输出。以下命令适用于通用工作台。
 
 ## 从这里开始

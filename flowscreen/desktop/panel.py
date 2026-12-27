@@ -23,6 +23,7 @@ from .performance import display
 from .screen import card
 
 simulator = None
+standalone = False
 
 
 def sleeping():
@@ -325,6 +326,7 @@ class Controller:
                 mode=self.mode,
                 demo=not CODEX and simulator is not None,
                 edition="FlowScreen Desktop",
+                standalone=standalone,
                 online=("simulator" if simulator else "Flow480")
                 if ack is not None
                 else self.online,

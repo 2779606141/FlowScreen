@@ -3,6 +3,7 @@
 import hashlib
 import io
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -61,7 +62,7 @@ def ribbon(dest):
                 )
 
 
-def prepare(sdk):
+def prepare(sdk, *, binaries=None):
     sdk = sdk.resolve(strict=True)
     if (
         sdk.name.lower() != DLL.lower()
@@ -75,10 +76,24 @@ def prepare(sdk):
     HOST.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=DATA) as tmp:
         temp = Path(tmp)
-        build(temp)
-        ribbon(temp / "ribbon480.bin")
-        for name in ("ribbon480.bin", "Flow480.exe"):
-            os.replace(temp / name, HOST / name)
+        if binaries is None:
+            build(temp)
+        else:
+            for name in ("Flow480.exe", "FlowArrowsV2.exe", "Flow480Navigation.exe"):
+                shutil.copyfile(binaries / name, temp / name)
+        cache = HOST / "ribbon480.bin"
+        stamp = HOST / "ribbon.sha256"
+        digest = hashlib.sha256((SOURCE / "ribbon.zip").read_bytes()).digest()
+        if not (
+            cache.exists()
+            and cache.stat().st_size == 480 * 192 * 4 * 150
+            and stamp.exists()
+            and stamp.read_bytes() == digest
+        ):
+            ribbon(temp / cache.name)
+            os.replace(temp / cache.name, cache)
+            atomic(stamp, digest)
+        os.replace(temp / "Flow480.exe", HOST / "Flow480.exe")
         for name in ("FlowArrowsV2.exe", "Flow480Navigation.exe"):
             os.replace(temp / name, DATA / name)
     atomic(HOST / "timing.bin", timings())

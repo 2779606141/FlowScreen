@@ -318,6 +318,7 @@ function render(){
  $('hint').textContent=direct?'点击页面即可切换，外观随页面一起变化':'当前为示例预览，独立版连接后生效';
  if(selected==='multi'&&synced&&!state.demo)$('hint').textContent='任务自动排版 · 周额度取自最近一次本机记录';
  if(state.online==='simulator')$('hint').textContent='本机预览 · 未连接 USB'+(state.demo?' · AI 使用示例数据':'');
+ if(state.standalone)$('hint').textContent+=(state.online==='simulator'?'。右键托盘里的 FlowScreen 图标可连接实屏、设置 Codex 或退出。':' 右键托盘图标可切回预览或退出。');
  if(state.demo&&selected==='multi')$('hint').textContent='AI 示例数据 · 未启用本地对话读取';
  const live=synced&&selected!=='glass';
  if(direct&&!synced&&selected!=='glass'){

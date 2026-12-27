@@ -13,6 +13,15 @@ local/
 *.jsonl
 .env*
 *.local.json
+desktop.local.json
+active.json
+settings.json
+*.path
+*.sqlite-*
+*.sqlite3-*
+stop.flag
+*.zip
+!flowscreen/desktop/ribbon.zip
 .DS_Store
 .vscode/
 .idea/

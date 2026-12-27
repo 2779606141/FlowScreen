@@ -4,6 +4,16 @@
 
 Desktop 把原有 Flow480 的控制台、六页渲染器、键盘助手和原生发送器迁入同一个 Python 包。专为 Windows x64 和 480 × 480 布局设计。通用工作台继续支持其他尺寸。
 
+## Windows x64 · 双击启动
+
+1. 下载 [FlowScreen-Windows-x64.zip](https://github.com/2779606141/FlowScreen/releases/latest/download/FlowScreen-Windows-x64.zip)，选择「全部解压」，保留 `runtime` 文件夹和主程序的相对位置。GitHub 自动生成的 Source code 压缩包只含源码。
+2. 双击 **FlowScreen.exe**。默认浏览器会打开本机预览，端口由系统分配。第一次运行不会占用 USB、注册全局快捷键或读取会话。需要 Windows x64、.NET Framework 4.x 和 Windows 中文字体。此版本未做代码签名，可在[发布页](https://github.com/2779606141/FlowScreen/releases/latest)核对 SHA-256。
+3. 在右下角托盘（可能在折叠菜单里）右键紫色图标。要连接上述型号，请先退出原厂软件再选「连接乔思伯 TX-360」。程序会查找并校验本机原厂 DLL，找不到时可手动选择。控制台出现「USB 直连」后可用右 Ctrl + ← / → 切页。选择「断开实屏，切回预览」取消下次自动连接。
+4. 如需显示真实 AI 内容，选择「启用 Codex 会话读取」。任务标题和回答摘要可能被旁人看到，随时可从同一菜单停用。CPU 温度由用户另行运行的 Core Temp 提供，NVIDIA 指标依赖 NVML。
+5. 关闭网页后后台继续运行。双击图标重新打开，右键选「退出 FlowScreen」停止。更新前先退出，解压新版到新目录再启动。便携包的预览和实屏共用 `%LOCALAPPDATA%\FlowScreen\Standalone` 下的配置和素材，独立于源码版。程序不会安装驱动、创建自启任务或自动申请管理员权限。
+
+The ZIP includes the Python runtime, Pillow and prebuilt display and keyboard helpers. Extract it and run **FlowScreen.exe**. The tray menu controls optional USB, Codex and shutdown. Exit before replacing the application folder. The CLI instructions below are for source installs. For the separate responsive studio, the ZIP also supports `runtime\python.exe -m flowscreen` from its extracted folder.
+
 | 功能 | Windows Desktop |
 | --- | --- |
 | 页面库 | 动态玻璃光带、AI 监控、AI 多任务、性能曲线、内存空间、一周日历、自定义 JPG、PNG、WebP |
@@ -13,7 +23,7 @@ Desktop 把原有 Flow480 的控制台、六页渲染器、键盘助手和原生
 | 运行 | 玻璃动画 15 FPS，指标约每秒更新一次，当前进程内保留 61 个性能采样点 |
 | 电源 | 监听系统显示器状态，兼容已有的休眠与离家关屏联动 |
 
-## Preview without USB · 独立预览
+## Preview from source · 从源码独立预览
 
 Install on Windows x64 from the project folder using Python 3.10+ with Pillow, Windows fonts including Microsoft YaHei and Bahnschrift, and the .NET Framework 4.x compiler for native builds. The preview command requires no compiler.
 
@@ -61,3 +71,7 @@ Prepare compiles the included C# sources and expands 150 glass frames under your
 ## Assets
 
 The reusable numeric fonts ClockElectro and FlowReadout are renamed subsets derived from Electrolize by Cyreal. They remain under [SIL Open Font License 1.1](../flowscreen/desktop/fonts/OFL.txt). The remaining custom digits and the silent glass animation are project assets. Windows system fonts are loaded locally. The MIT license covers project code, not third-party components.
+
+## Building a Windows release
+
+From a reviewed Git checkout on Windows x64 with Git, Python 3.10+, Pillow and the .NET Framework 4.x compiler, run `python packaging/windows/build.py`. The builder verifies pinned Python embeddable and Pillow downloads, compiles the launcher and helpers, then tests the extracted ZIP with a temporary profile, a restricted PATH and no USB. It writes the ZIP and SHA-256 file to `dist`. Keep these binaries in GitHub Releases. Use the same asset name for future versions so the download links stay valid.

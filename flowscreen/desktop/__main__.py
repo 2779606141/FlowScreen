@@ -37,10 +37,10 @@ def main():
     from .config import DATA, HOST, options, private
 
     if args.action == "open":
+        import ctypes
         import json
         import subprocess
         import urllib.request
-        import ctypes
 
         url = "http://127.0.0.1:17863/"
         client = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -114,26 +114,38 @@ def main():
             subprocess.run([str(HOST / "Flow480.exe"), "stop"], cwd=HOST, check=True)
         return
 
+    preview(args.port)
+
+
+def preview(port, *, standalone=False, ready=None, stopped=None):
     from . import panel
+    from .config import DATA
     from .renderer import Renderer, Simulator
 
-    # Never edit live settings, claim the keyboard or access USB when previewing.
-    panel.RES = DATA / "preview"
+    # Only the standalone launcher owns both modes of its private workspace.
+    panel.RES = DATA / ("studio" if standalone else "preview")
     panel.CONF = panel.RES / "settings.json"
     panel.MEDIA = panel.RES / "media"
     renderer = Renderer(demo=True)
     panel.simulator = Simulator(renderer)
     ctrl = panel.Controller()
-    server = panel.serve(ctrl, args.port)
+    server = panel.serve(ctrl, port)
     try:
         ctrl.save()
-        print(f"FlowScreen Desktop  http://127.0.0.1:{server.server_port}/", flush=True)
+        if ready is None:
+            print(
+                f"FlowScreen Desktop  http://127.0.0.1:{server.server_port}/",
+                flush=True,
+            )
         generation = None
         due = 0
-        while True:
+        while stopped is None or not stopped():
             if ctrl.generation != generation or time.monotonic() >= due:
                 generation = ctrl.generation
                 panel.simulator.update(ctrl)
+                if ready is not None:
+                    ready(server.server_port)
+                    ready = None
                 due = time.monotonic() + 1
             time.sleep(0.075)
     except KeyboardInterrupt:
