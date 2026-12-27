@@ -1,0 +1,25 @@
+#layoutFrame{pointer-events:auto;touch-action:none;cursor:grab;user-select:none}
+#layoutFrame:active{cursor:grabbing}
+#layerBox{border:1px dashed #95c9ff;box-shadow:inset 0 0 0 1px #08172d70;opacity:0;transition:opacity .16s}
+.screen:hover #layerBox,.screen:active #layerBox{opacity:1}
+#layoutOpen{margin:0 6px 0 auto;background:var(--tint);color:var(--blue);font-weight:600;padding:6px 10px}
+#layoutOpen[aria-pressed=true]{background:white;color:var(--mute)}
+#layoutPane .group,#layerInputs{gap:12px}
+#layoutPane .group{margin:14px 0}
+#layoutPane .second{margin-top:0;padding-top:12px}
+#layoutPane .light{margin-right:0;color:var(--blue)}
+#layoutPane .light:disabled{color:var(--mute)}
+#layerInputs{display:grid;min-width:0}
+#layerInputs .field{gap:8px;min-width:0;font-size:13px}
+#layerInputs input{min-width:0;flex:1;height:18px;accent-color:var(--blue);padding:0}
+#layerInputs output{font-size:12px;font-variant-numeric:tabular-nums;color:var(--mute);text-align:right;width:34px}
+#layerList{display:flex;gap:6px;flex-wrap:wrap}
+#layerList button{padding:6px 11px;border-radius:8px;border:1px solid var(--line);font-size:13px}
+#layerList button[aria-pressed=true]{background:var(--tint);color:var(--blue);border-color:#a7a4f8;font-weight:600}
+#layerAdd{color:var(--blue);font-size:13px;width:125px;background:var(--tint);border:0}
+#layoutPane select{height:32px;max-width:62%}
+#layoutPane .note{line-height:1.5;margin:0}
+#layoutPane .apply p{margin-top:10px}
+#layoutPane .apply{margin-top:auto}
+#imageChoice #uploadPic{width:min(100%,210px);max-height:210px;margin:8px auto}
+@media(max-width:480px){#layoutOpen{font-size:12px;padding:5px 7px}.center .resolution{display:none}}

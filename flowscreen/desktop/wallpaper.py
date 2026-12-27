@@ -251,6 +251,10 @@ def message(text):
 
 
 def crop(pic, options):
+    if "frameHeight" in options:
+        from .layout import frame
+
+        return frame(pic, options)
     w, h = pic.size
     edge = round(min(w, h) * 100 / options["zoom"])
     x = round((w - edge) * options["x"] / 100)
@@ -379,7 +383,12 @@ class Player:
 
     @staticmethod
     def framing(options):
-        return {k: options[k] for k in ("x", "y", "zoom")}
+        fields = (
+            ("x", "y", "zoom", "fit", "frameHeight")
+            if "frameHeight" in options
+            else ("x", "y", "zoom")
+        )
+        return {k: options[k] for k in fields}
 
     def close(self):
         self.stop.set()

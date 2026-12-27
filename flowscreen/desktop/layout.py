@@ -1,0 +1,336 @@
+"""Opt-in page compositions. All geometry is relative to a 480 px square."""
+
+import io
+import time
+import zipfile
+from functools import lru_cache
+from pathlib import Path
+
+from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps
+
+from . import liveface, wallpaper
+from .appearance import INK, OPTIONS
+from .config import HOST
+
+CARDS = ("glass", "perf", "memory", "week", "ai", "multi")
+RANGES = {"x": (0, 100), "y": (0, 100), "size": (20, 100), "opacity": (5, 100)}
+FRAME = {"height": (10, 100), "zoom": (100, 400), "panX": (0, 100), "panY": (0, 100)}
+
+
+def preset(page, style, kind="current", video=None, fit="cover"):
+    media = page.startswith(("u", "v"))
+    primary = "media" if media else page
+    full = kind == "full" or (kind == "current" and video is not None)
+    plain = kind == "plain"
+    multi = page == "multi"
+    layers = {}
+
+    def add(key, on, x, y, size, **extra):
+        layers[key] = dict(on=on, x=x, y=y, size=size, opacity=100, **extra)
+
+    add("media", media, 50, 50, 100)
+    for key in CARDS:
+        add(
+            key,
+            key == primary,
+            50,
+            50,
+            100,
+            clear=False,
+            **({"native": True} if key == "multi" else {}),
+        )
+    show = not plain and not multi
+    add(
+        "clock",
+        show,
+        50,
+        5 if full else 0,
+        27 if full else style["size"],
+        look="badge" if full else style["clock"],
+        ink=style["ink"],
+        shade=55 if full else 0,
+    )
+    add("date", show and full, 50, 19, 27, look="short", ink="white", shade=45)
+    for key, x in (("cpu", 21), ("gpu", 79)):
+        add(
+            key,
+            show and not full,
+            x,
+            96,
+            23 if full else 27,
+            look="badge" if full else style["dial"],
+            font=style["temp"],
+            palette=style["palette"],
+            ink=style["digits"] if not full else "white",
+            shade=60 if full else 0,
+        )
+        if not full and style["dial"] in ("bar", "steps"):
+            layers[key].update(size=39, x=15 if key == "cpu" else 85)
+    options = video if video and kind == "current" else {}
+    if options:
+        for key in ("clock", "cpu", "gpu"):
+            slot = options[key]
+            obj = layers[key]
+            obj.update(
+                on=slot >= 0,
+                x=(6, 50, 94)[slot % 3],
+                y=(5, 50, 95)[slot // 3],
+                shade=options["shade"],
+                ink=options["ink"],
+                size=max(20, round(obj["size"] * options["size"] / 100)),
+            )
+        layers["date"]["on"] = False
+    return dict(
+        enabled=True,
+        source=page if media else "",
+        fit=fit,
+        height=100 if full or plain else 40,
+        panX=options.get("x", 50),
+        panY=options.get("y", 50),
+        zoom=options.get("zoom", 100),
+        layers=layers,
+        order=list(layers),
+    )
+
+
+def validate(page, spec, sources):
+    template = preset(page, liveface.preset(page))
+
+    def check(value, expected, limits, choices):
+        if not isinstance(value, dict) or value.keys() != expected.keys():
+            raise ValueError("布局字段不完整")
+        for k, default in expected.items():
+            v = value[k]
+            if (
+                type(v) is not type(default)
+                or (k in limits and not limits[k][0] <= v <= limits[k][1])
+                or (k in choices and v not in choices[k])
+            ):
+                raise ValueError("布局参数无效")
+
+    check(spec, template, FRAME, {"fit": ("cover", "contain")})
+    if not all(isinstance(k, str) for k in spec["order"]) or sorted(
+        spec["order"]
+    ) != sorted(template["order"]):
+        raise ValueError("图层顺序无效")
+    check(spec["layers"], template["layers"], {}, {})
+    for key, item in spec["layers"].items():
+        choices = {
+            "ink": OPTIONS["ink"],
+            "palette": OPTIONS["palette"],
+            "font": OPTIONS["temp"],
+        }
+        if key == "date":
+            choices["look"] = ("short", "long", "weekday")
+        elif key == "clock":
+            choices["look"] = ("badge", *OPTIONS["clock"])
+        elif key in ("cpu", "gpu"):
+            choices.update(
+                look=("badge", *OPTIONS["dial"]), ink=liveface.FIELDS["digits"]
+            )
+        check(item, template["layers"][key], dict(RANGES, shade=(0, 100)), choices)
+    if (spec["source"] or spec["layers"]["media"]["on"]) and spec[
+        "source"
+    ] not in sources:
+        raise ValueError("请从页面库选择可用的图片、视频或场景")
+    return spec
+
+
+def active(cfg, key):
+    spec = cfg.get("layouts", {}).get(key)
+    return spec if spec and spec["enabled"] else None
+
+
+def animated(spec):
+    return bool(
+        spec
+        and (
+            spec["layers"]["glass"]["on"]
+            or (spec["layers"]["media"]["on"] and spec["source"].startswith("v"))
+        )
+    )
+
+
+def framing(spec):
+    return dict(
+        x=spec["panX"],
+        y=spec["panY"],
+        zoom=spec["zoom"],
+        fit=spec["fit"],
+        frameHeight=round(4.8 * spec["height"]),
+    )
+
+
+def frame(pic, view):
+    """Crop only visible source pixels, avoiding zoom-sized intermediate images."""
+    w, h = pic.size
+    height = view["frameHeight"]
+    scale = (
+        (min if view["fit"] == "contain" else max)(480 / w, height / h)
+        * view["zoom"]
+        / 100
+    )
+    sw, sh = min(w, 480 / scale), min(h, height / scale)
+    x = (w - sw) * view["x"] / 100
+    y = (h - sh) * view["y"] / 100
+    size = (max(1, round(sw * scale)), max(1, round(sh * scale)))
+    out = pic.resize(
+        size, Image.Resampling.BILINEAR, (x, y, min(w, x + sw), min(h, y + sh))
+    )
+    if size == (480, height):
+        return out
+    canvas = Image.new("RGB", (480, height))
+    canvas.paste(
+        out,
+        (
+            round((480 - size[0]) * view["x"] / 100),
+            round((height - size[1]) * view["y"] / 100),
+        ),
+    )
+    return canvas
+
+
+@lru_cache(48)
+def aspect(file):
+    try:
+        with Image.open(file.with_suffix(".source")) as im:
+            return (
+                im.height / im.width
+                if im.getexif().get(274) in (5, 6, 7, 8)
+                else im.width / im.height
+            )
+    except (ValueError, OSError):
+        return 480 / 176
+
+
+@lru_cache(1)
+def picture(file):
+    source = file.with_suffix(".source")
+    if not source.is_file():
+        with Image.open(file) as im:
+            return im.crop((0, 144, 480, 320)).convert("RGB")
+    with Image.open(source) as im:
+        im.thumbnail((2400, 2400), Image.Resampling.LANCZOS)
+        rgba = ImageOps.exif_transpose(im).convert("RGBA")
+        out = Image.new("RGB", rgba.size)
+        out.paste(rgba, mask=rgba.getchannel("A"))
+        return out
+
+
+def ribbon():
+    i = int(time.monotonic() * 15) % 150
+    size = 480 * 192 * 4
+    try:
+        with (HOST / "ribbon480.bin").open("rb") as stream:
+            stream.seek(i * size)
+            return Image.frombytes("RGB", (480, 192), stream.read(size), "raw", "BGRX")
+    except (OSError, ValueError):
+        with zipfile.ZipFile(Path(__file__).with_name("ribbon.zip")) as archive:
+            with Image.open(io.BytesIO(archive.read(f"{i}.jpg"))) as im:
+                return im.crop((0, 144, 480, 336)).convert("RGB")
+
+
+def cutout(pic, threshold=0):
+    pic = pic.convert("RGB") if pic.mode != "RGB" else pic
+    r, g, b = pic.split()
+    mask = ImageChops.lighter(r, ImageChops.lighter(g, b)).point(
+        lambda p: max(0, min(255, (p - threshold) * 6))
+    )
+    result = pic.copy()
+    result.putalpha(mask)
+    return result
+
+
+@lru_cache(64)
+def widget(key, look, value, ink, shade, font, palette, width):
+    if key == "date":
+        pic = Image.new("RGBA", (360, 96))
+        draw = ImageDraw.Draw(pic)
+        f = ImageFont.truetype("bahnschrift.ttf", 50)
+        draw.text(
+            (180, 50),
+            value,
+            font=f,
+            anchor="mm",
+            fill=INK[ink],
+            stroke_width=2,
+            stroke_fill="#111923",
+        )
+    elif look == "badge":
+        text = value if key == "clock" else ("--" if value < 0 else f"{value}°")
+        pic = wallpaper.widget(key, text, 200, ink if ink in INK else "white", 0)
+    elif key == "clock":
+        pic = cutout(liveface.clock(look, 100, ink, value))
+    else:
+        i = int(key == "gpu")
+        cx = 102 if i else 138
+        radius = 92 if look in ("bar", "steps") else 66
+        pic = cutout(
+            liveface.gauge(i, value, font, look, palette, 100, ink).crop(
+                (cx - radius, 0, cx + radius, 128)
+            )
+        )
+    if shade:
+        bg = Image.new("RGBA", pic.size)
+        ImageDraw.Draw(bg).rounded_rectangle(
+            (0, 0, pic.width - 1, pic.height - 1),
+            round(pic.height * 0.24),
+            fill=(8, 14, 24, round(2.55 * shade)),
+        )
+        bg.alpha_composite(pic)
+        pic = bg
+    return resize(pic, width)
+
+
+def resize(pic, width):
+    if pic.width == width:
+        return pic
+    return pic.resize(
+        (width, round(pic.height * width / pic.width)), Image.Resampling.LANCZOS
+    )
+
+
+def compose(spec, media, card, stamp, temps):
+    out = Image.new("RGB", (480, 480))
+    for key in spec["order"]:
+        item = spec["layers"][key]
+        if not item["on"]:
+            continue
+        width = round(4.8 * item["size"])
+        if key == "media":
+            pic = resize(media, width)
+        elif key in CARDS:
+            pic = resize(ribbon() if key == "glass" else card(key), width)
+            if item["clear"]:
+                pic = cutout(pic, 16)
+        else:
+            if key == "date":
+                fmt = {"short": "%m / %d", "long": "%Y.%m.%d", "weekday": "%a  %m/%d"}[
+                    item["look"]
+                ]
+                value = time.strftime(fmt)
+            else:
+                value = dict(clock=stamp, cpu=temps[0], gpu=temps[1])[key]
+            pic = widget(
+                key,
+                item["look"],
+                value,
+                item["ink"],
+                item["shade"],
+                item.get("font"),
+                item.get("palette"),
+                width,
+            )
+        pos = tuple(
+            round((480 - n) * item[k] / 100) for n, k in zip(pic.size, ("x", "y"))
+        )
+        alpha = pic.getchannel("A") if pic.mode == "RGBA" else None
+        if item["opacity"] < 100:
+            a = item["opacity"] / 100
+            alpha = (
+                alpha.point(lambda p: p * a)
+                if alpha
+                else Image.new("L", pic.size, round(255 * a))
+            )
+        out.paste(pic, pos, alpha)
+    return out

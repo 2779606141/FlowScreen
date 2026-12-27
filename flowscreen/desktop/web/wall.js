@@ -156,17 +156,17 @@ function wallView(movie){
 function initWall(){
  try{for(const id of JSON.parse(localStorage.getItem('wall-favourites')||'[]'))wallStars.add(id)}catch{}
  $('workshop').onclick=()=>{
-  $('wallSearch').value='';$('wallFilter').value='all';$('wallDialog').showModal();wallStream($('wallFrame'),null);scanWall()
+  $('wallSearch').value='';$('wallFilter').value='all';$('wallDialog').showModal();wallStream($('wallFrame'),null);wallStream($('layoutFrame'),null);scanWall()
  };
  $('wallClose').onclick=()=>$('wallDialog').close();
- $('wallDialog').onclose=()=>{wallRequest++;selectWall(null);$('wallGrid').replaceChildren();wallRows=[];wallView(!!state.videos[selected])};
+ $('wallDialog').onclose=()=>{wallRequest++;selectWall(null);$('wallGrid').replaceChildren();wallRows=[];styles()};
  $('wallFilter').onchange=$('wallSearch').oninput=wallList;
  $('wallReload').onclick=scanWall;
  $('loopSeconds').oninput=updateLength;
  for(const btn of $('loopPresets').children)btn.onclick=()=>{$('loopSeconds').value=btn.textContent;updateLength()};
  $('editLength').onclick=()=>{
   $('wallSearch').value=selected.slice(2);$('wallFilter').value='scene';
-  $('wallDialog').showModal();wallStream($('wallFrame'),null);scanWall(selected)
+  $('wallDialog').showModal();wallStream($('wallFrame'),null);wallStream($('layoutFrame'),null);scanWall(selected)
  };
  $('recordAgain').onclick=async()=>{
   const row=wallChoice;
@@ -238,5 +238,5 @@ function initWall(){
   if(finish)wallDrag=null;
  };
  frame.onlostpointercapture=()=>wallDrag=null;
- document.addEventListener('visibilitychange',()=>{if(state&&!exiting){sampleWall();wallView(!!state.videos[selected])}});
+ document.addEventListener('visibilitychange',()=>{if(state&&!exiting){sampleWall();styles()}});
 }

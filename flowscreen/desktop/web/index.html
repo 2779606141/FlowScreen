@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN" data-build="__FLOW_BUILD__"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>FlowScreen · 水冷屏控制台</title><link rel="icon" href="/logo.svg"><link rel="stylesheet" href="/style.css?v=__FLOW_BUILD__"><link rel="stylesheet" href="/wall.css?v=__FLOW_BUILD__"><script defer src="/wall.js?v=__FLOW_BUILD__"></script><script defer src="/app.js?v=__FLOW_BUILD__"></script></head>
+<title>FlowScreen · 水冷屏控制台</title><link rel="icon" href="/logo.svg"><link rel="stylesheet" href="/style.css?v=__FLOW_BUILD__"><link rel="stylesheet" href="/wall.css?v=__FLOW_BUILD__"><script defer src="/wall.js?v=__FLOW_BUILD__"></script><link rel="stylesheet" href="/layout.css?v=__FLOW_BUILD__"><script defer src="/layout.js?v=__FLOW_BUILD__"></script><script defer src="/app.js?v=__FLOW_BUILD__"></script></head>
 <body>
 <header><div class="wrap top"><img src="/logo.svg" alt="" width="36"><strong>FlowScreen</strong><span class="sub">水冷屏控制台</span><div id="status" class="spacer">连接中…</div><button class="icon" id="help" title="使用说明" aria-label="使用说明" data-i="help"></button>
 <button id="exit" hidden title="退出 FlowScreen" aria-label="退出程序"><i data-i="power"></i><span>退出程序</span></button></div></header>
@@ -16,13 +16,29 @@
 <div class="field">快捷切换<div class="keys"><kbd>右 Ctrl</kbd> + <kbd>←</kbd><kbd>→</kbd></div></div></div>
 </section>
 <section class="center">
-<div class="heading"><h2 id="previewLabel">屏幕预览</h2><button id="backToLive" class="follow" hidden>返回实屏</button><span class="resolution">480 × 480</span></div>
+<div class="heading"><h2 id="previewLabel">屏幕预览</h2><button id="backToLive" class="follow" hidden>返回实屏</button><button class="light" id="layoutOpen">自由布局</button><span class="resolution">480 × 480</span></div>
 <div class="stage"><div class="frame"><div class="screen">
+<img id="layoutFrame" hidden alt="自由布局实时画面" draggable="false"><div id="layerBox" hidden></div>
 <img id="wallFrame" hidden alt="全屏视频预览">
 <video id="glass" src="/glass.mp4" muted playsinline loop preload="none"></video><img id="strip" alt=""><img id="face" hidden alt="时钟与温度预览"><img id="multiFrame" hidden alt="AI 多任务实时预览"></div></div></div>
 <div class="deck"><button class="icon" id="prev" aria-label="上一页" data-i="left"></button><div><h1 id="title">加载中…</h1><div id="dots"></div></div><button class="icon" id="next" aria-label="下一页" data-i="right"></button></div>
 <div id="sync" role="status">正在连接</div>
 <p class="note" id="hint"></p>
+</section>
+<section class="settings pane" id="layoutPane" hidden>
+<div class="heading"><h2><i data-i="tune"></i>自由布局</h2><button class="light" id="layoutUndo">撤销</button></div>
+<div class="group">
+<div class="segments" id="layoutTemplates"><button data-preset="full">全屏悬浮</button><button data-preset="band">经典光带</button><button data-preset="plain">纯画面</button></div>
+<div class="heading"><h3>图层</h3><select id="layerAdd" aria-label="添加组件"></select></div>
+<div id="layerList"></div>
+<p class="note" id="layoutNote"></p>
+</div>
+<div class="group second" id="layerFields">
+<div class="heading"><h3 id="layerTitle"></h3><div><button class="light" id="layerFront">置顶</button><button class="light" id="layerBack">置底</button><button class="light" id="layerHide">隐藏</button></div></div>
+<div id="layoutFocus" class="segments"><button>调整取景</button><button>移动画框</button></div>
+<div id="layerInputs"></div>
+</div>
+<div class="apply"><label class="field">沿用布局<select id="layoutCopy"></select></label><p class="note">本页独立保存 · 切回原版仍保留自由布局</p></div>
 </section>
 <section class="settings pane" id="videoPane" hidden>
 <div class="heading"><h2><i data-i="tune"></i><span id="wallKind">全屏视频</span></h2><button id="resetVideo" class="light"><i data-i="undo"></i>重置</button></div>

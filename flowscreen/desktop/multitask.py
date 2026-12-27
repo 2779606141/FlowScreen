@@ -205,6 +205,8 @@ class Canvas:
         )
 
     def clock(self, x, y, size):
+        if not self.style.get("native", True):
+            return
         size = round(size * self.style["size"] / 100)
         col = INK[self.style["ink"]]
         hh, mm = time.strftime("%H %M", time.localtime(self.now)).split()
@@ -602,7 +604,7 @@ class Dashboard:
         self.start = 0
         self.error = None
 
-    def frame(self, state, style, profiles=None):
+    def frame(self, state, style, profiles=None, native=True):
         self.count = -1
         now = time.time()
         try:
@@ -610,7 +612,7 @@ class Dashboard:
             data = collect(state, time.time())
             self.count = len(data[0]) + len(data[1])
             layout = scenes.resolve(style, profiles, self.count)
-            canvas = Canvas(layout, now)
+            canvas = Canvas(dict(layout, native=native), now)
             key = tuple((r.at, r.state) for r in (data[0] + data[1] or data[2]))
             if self.window != key:
                 self.start = time.monotonic()
@@ -623,7 +625,9 @@ class Dashboard:
         except Exception as e:
             self.count = -1
             self.error = type(e).__name__
-            return Canvas(style, now).render([], [], [], None, None, offline=True)
+            return Canvas(dict(style, native=native), now).render(
+                [], [], [], None, None, offline=True
+            )
 
 
 class Preview:
@@ -685,7 +689,7 @@ class Preview:
             return None
 
 
-def example(style=None, n=3, turn=0, event="normal", profiles=None):
+def example(style=None, n=3, turn=0, event="normal", profiles=None, native=True):
     # Synthetic rows only for the web preview. Never written to the live state.
     now = time.time()
     layout = scenes.resolve(style or preset("multi"), profiles, n)
@@ -760,7 +764,7 @@ def example(style=None, n=3, turn=0, event="normal", profiles=None):
                     answer=answer if kind == "done" else "",
                 )
             )
-    return Canvas(layout, now).render(
+    return Canvas(dict(layout, native=native), now).render(
         waiting,
         run,
         recent,

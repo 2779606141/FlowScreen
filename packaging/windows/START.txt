@@ -6,6 +6,7 @@ FlowScreen Desktop  |  Windows x64
    要停止后台程序，点击控制台右上角的「退出程序」，再点「确认退出」。
 3. 第一次使用是预览模式，不接管 USB，不启用快捷键，不读取 Codex。
    预览设置和图片会带到实屏。配置保存在 %LOCALAPPDATA%\FlowScreen\Standalone。
+   在预览上方点「自由布局」，可叠加素材和组件，拖动移动、滚轮缩放。切回原版可继续使用原有设置。
 4. 实屏仅适配乔思伯 TX-360 的特定 480 × 480 MSDisplay 版本。
    先退出原厂程序，再选“连接乔思伯 TX-360”。需要本机原厂的
    MSDISPLAYSDKWRRAPER.dll，版本不匹配会停止连接。用右 Ctrl + ← / → 切页。

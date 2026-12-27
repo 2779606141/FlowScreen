@@ -55,7 +55,7 @@ async function exitProgram(){
  $('stopped').querySelector('h2').textContent='程序仍在运行';
  $('stopped').querySelector('p').textContent='请刷新页面重试，或右键托盘图标退出。';
 }
-$('help').onclick=()=>modal('使用说明','<p><b>点选即切换</b><br>点页面名称即可切到水冷屏。勾选框只控制页面是否加入右 Ctrl + ← / → 轮换。轮换中可以拖动排序。</p><p><b>单独设置外观</b><br>时间、温度和指示器按页自动保存。重置只恢复当前页。沿用外观会复制另一页的设置，之后两页仍可分开修改。</p><p><b>AI 多任务</b><br>按任务数量分别设置内容、时钟和提醒。绿点表示实屏当前布局。选择数字或预览状态只会更换网页示例，改动会自动保存，并在实屏满足对应任务数量时生效。待处理任务计入总数。点「返回实屏」继续跟随。</p><p><b>实时显示</b><br>保持独立程序和快捷键助手运行即可关闭网页。CPU 温度由后台 Core Temp 提供。AI 额度取自最近一次本机记录。</p>');
+$('help').onclick=()=>modal('使用说明','<p><b>点选即切换</b><br>点页面名称即可切到水冷屏。勾选框只控制页面是否加入右 Ctrl + ← / → 轮换。轮换中可以拖动排序。</p><p><b>自由布局</b><br>点预览上方的「自由布局」，从「添加组件」选择信息卡片或页面库素材。点选图层后拖动，滚轮调整大小。媒体可以单独调整取景和画框。切回原版后，已编辑的布局仍然保留。</p><p><b>单独设置外观</b><br>时间、温度和指示器按页自动保存。重置只恢复当前页。沿用外观会复制另一页的设置，之后两页仍可分开修改。</p><p><b>AI 多任务</b><br>按任务数量分别设置内容、时钟和提醒。绿点表示实屏当前布局。选择数字或预览状态只会更换网页示例，改动会自动保存，并在实屏满足对应任务数量时生效。待处理任务计入总数。点「返回实屏」继续跟随。</p><p><b>实时显示</b><br>保持独立程序和快捷键助手运行即可关闭网页。CPU 温度由后台 Core Temp 提供。AI 额度取自最近一次本机记录。</p>');
 function btn(label,cls,html,click){let b=document.createElement('button');b.title=label;b.setAttribute('aria-label',label);b.className=cls;b.innerHTML=html;b.onclick=click;return b}
 function choice(k,v,label,html,color){
  const b=btn(label,'',html,()=>edit({[k]:v}));b.dataset.val=v;
@@ -225,6 +225,7 @@ function showDemo(){
 function styles(){
  const multi=selected==='multi';
  const movie=!!state.videos?.[selected];
+ if(layoutView())return;
  for(const el of document.querySelectorAll('[data-temperature]'))el.hidden=multi||movie;
  document.body.dataset.page=selected;
  $('scenes').hidden=!multi;$('classic').hidden=multi||movie;
@@ -308,7 +309,7 @@ $('prev').onclick=()=>turn(-1);$('next').onclick=()=>turn(1);
 $('import').onclick=()=>{
  let movie=false,added='';
  modal('导入本地素材',`<div class="segments" id="importType"><button aria-pressed="true">图片</button><button id="importVideo" aria-pressed="false">视频</button></div>
- <div id="imageChoice"><label>选择本地图片<input type="file" id="file" accept="image/jpeg,image/png,image/webp"></label><img id="uploadPic" hidden alt="导入预览"><label class="field">页面名称<input id="filename" maxlength="16" placeholder="如 夜色"></label><label class="field">适配方式<select id="fit"><option value="contain">完整显示</option><option value="cover">居中裁剪</option></select></label><p class="note" id="filetip">中间区域 480 × 176 · JPG / PNG / WebP · 最大 8 MB</p></div>
+ <div id="imageChoice"><label>选择本地图片<input type="file" id="file" accept="image/jpeg,image/png,image/webp"></label><img id="uploadPic" hidden alt="导入预览"><label class="field">页面名称<input id="filename" maxlength="16" placeholder="如 夜色"></label><label class="field">布局<select id="imageLayout"><option value="full">全屏 · 时间与日期</option><option value="band">中间光带 · 时间与双温度</option></select></label><label class="field">适配方式<select id="fit"><option value="cover">铺满画框</option><option value="contain">完整显示</option></select></label><p class="note" id="filetip">导入后可拖动、缩放 · JPG / PNG / WebP · 最大 8 MB</p></div>
  <div id="videoChoice" hidden><p>全屏静音循环，可拖动取景、滚轮缩放并添加小组件。</p><p class="note">MP4 / M4V / MOV / MKV / AVI / WMV / WebM<br>实际支持取决于 Windows 解码器，推荐 H.264 MP4。</p>
  <p id="pickTip" role="status">选择文件后直接加入页面库，保留原视频位置，无需复制。添加不会切换实屏。</p></div>`,async()=>{
    if(movie){
@@ -335,7 +336,7 @@ $('import').onclick=()=>{
     $('ok').textContent='切换到此页';return
    }
    const title=$('filename').value.trim();if(!title){$('filename').focus();return}
-   const res=await post({action:'upload',data:$('uploadPic').src.split(',')[1],title,fit:$('fit').value});
+   const res=await post({action:'upload',data:$('uploadPic').src.split(',')[1],title,layout:$('imageLayout').value,fit:$('fit').value});
    $('modal').close();if(res){rot=false;choose(res.result);$('rows').scrollTop=$('rows').scrollHeight;notify('已导入，勾选即可加入轮换')}
  },'加入页面库');
  for(const b of $('importType').children)b.onclick=()=>{
@@ -347,6 +348,8 @@ $('import').onclick=()=>{
  };
  $('ok').disabled=true;
  $('fit').onchange=()=>$('uploadPic').style.objectFit=$('fit').value;
+ $('imageLayout').onchange=()=>$('uploadPic').style.aspectRatio=$('imageLayout').value==='full'?'1':'5/2';
+ $('imageLayout').onchange();$('fit').onchange();
  $('file').onchange=()=>{
    const f=$('file').files[0];$('ok').disabled=true;$('uploadPic').hidden=true;
    if(!f)return;
@@ -354,12 +357,12 @@ $('import').onclick=()=>{
    const reader=new FileReader();reader.onload=()=>{
     if(!$('file')||$('file').files[0]!==f)return;
     $('uploadPic').src=reader.result;$('uploadPic').hidden=false;
-    $('filename').value=f.name.replace(/\.[^.]+$/,'').slice(0,16);$('ok').disabled=false;$('filetip').textContent='图片只保存到本机，保留时间与温度显示'
+    $('filename').value=f.name.replace(/\.[^.]+$/,'').slice(0,16);$('ok').disabled=false;$('filetip').textContent='原图仅保存在本机，导入后可随时调整取景与组件'
    };reader.readAsDataURL(f)
  }
 };
 function video(){
- const v=$('glass');if(selected==='glass'&&!document.hidden&&!v.error){
+ const v=$('glass');if(selected==='glass'&&!inLayout()&&!document.hidden&&!v.error){
   v.hidden=false;if(v.paused)v.play().catch(()=>{v.hidden=true})
  }else{v.pause();v.hidden=true}
 }
@@ -369,12 +372,13 @@ function render(){
  const frame=selected==='multi'?$('multiFrame'):$('strip');
  const direct=['Flow480','simulator'].includes(state.online),synced=direct&&state.generation===state.ack&&state.mode===selected&&!pending;
  $('title').textContent=state.pages[selected];
- if(state.videos?.[selected]){
+ if(inLayout()||state.videos?.[selected]){
   $('status').classList.toggle('on',synced);
-  $('status').textContent=state.sleeping?'实屏已熄屏':direct?(state.online==='simulator'?'本机预览':'USB 直连')+' · 全屏视频':'实屏未连接';
+  $('status').textContent=state.sleeping?'实屏已熄屏':direct?(state.online==='simulator'?'本机预览':'USB 直连')+(inLayout()?' · 自由布局':' · 全屏视频'):'实屏未连接';
   $('sync').classList.toggle('ok',synced);
   $('sync').textContent=pending?'正在保存…':state.sleeping?'亮屏后恢复播放':synced?(state.online==='simulator'?'本机预览已更新':'已发送到水冷屏'):'等待画面…';
   $('hint').textContent=(isLocal(selected)?'本地视频':'Wallpaper Engine')+' · 拖动取景 · 滚轮缩放';
+  if(inLayout())$('hint').textContent=layoutHint();
   lastId='';return
  }
  if(selected==='multi' && scenePin!==null){
@@ -433,7 +437,7 @@ function post(body,toast){
  async function send(){
   let res;
   try{
-   const r=await fetch('/api/control',{method:'POST',headers:{'Content-Type':'application/json','X-Flow':token},body:JSON.stringify(body),keepalive:body.action==='appearance'});
+   const r=await fetch('/api/control',{method:'POST',headers:{'Content-Type':'application/json','X-Flow':token},body:JSON.stringify(body),keepalive:body.action==='appearance'||body.action==='layout'});
    const data=await r.json();if(!r.ok)throw Error(data.error||'连接已更新，请重试');
    res=data;if(toast)notify(toast);return res
   }catch(e){notify(e.message)}
@@ -456,5 +460,6 @@ async function refresh(){
  }catch{if(id===serial){lastState='';warning('快捷键助手未连接，正在重连…');$('status').classList.remove('on');$('status').textContent='连接中…';$('sync').textContent='连接中…'}}
 }
 document.addEventListener('visibilitychange',()=>{if(!exiting){video();refresh()}});
+initLayout();
 initWall();
 refresh();const poll=setInterval(refresh,650);

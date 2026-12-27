@@ -25,6 +25,18 @@ The ZIP includes the Python runtime, Pillow and prebuilt display and keyboard he
 | 运行 | 玻璃动画 15 FPS，指标约每秒更新一次，当前进程内保留 61 个性能采样点 |
 | 电源 | 监听系统显示器状态，兼容已有的休眠与离家关屏联动 |
 
+## 自由布局 · Free layout
+
+在屏幕预览上方点击「自由布局」。更改会自动保存并发到当前页面。点「切回原版」即可使用原有编辑器，包括 AI 场景细节、视频名称和循环时长。再点「继续自由布局」会恢复此前的组合。
+
+- 点击预览或图层名称选中组件，拖动改变位置，滚轮调整宽度。可调不透明度、置顶、置底、隐藏。最近的修改可以撤销，刷新网页会清空撤销历史。
+- 从「添加组件」选择时间、日期、CPU、GPU、光带、性能、内存、日历或 AI 卡片。温度可以单独选择样式和配色。卡片可去除暗底，AI 多任务可隐藏内置时钟，另加独立时间。卡片内部的曲线、文字和任务行仍随卡片一起排版。
+- 从「添加组件」下方选取页面库中的图片、视频或已录制场景。每页可用一个媒体画框，同一素材可以在多页复用。选「调整取景」可拖动或缩放素材，选「移动画框」可调整外框。调整高宽比能在全屏与窄条之间过渡。原版视频仍按原有方式取景。
+- 全屏悬浮、经典光带、纯画面是三套起始组合，应用会重新安排当前页组件。沿用布局会尽可能保留目标页自己的素材和取景。删除被引用的素材前，请先在引用页隐藏或更换它。
+- 新导入的图片会将完整源文件保存在本机配置目录，用于重新取景。旧版仅保存了裁切结果，需重新导入才能找回画外部分。移除图片会保留本机备份。视频引用和场景录制规则不变。
+
+Use **自由布局** above the preview to edit any desktop page. Select layers in the preview or list, drag to move and scroll to resize. Add one media source from the library and combine it with live cards or independent clock, date and temperature layers. Switch between cropping the source and moving its frame. Each page auto-saves separately from the classic layout. New image imports keep a local original for reframing. To recover pixels outside a legacy crop, import the original again.
+
 ## 本地视频与 Wallpaper Engine
 
 在「页面库 → 导入 → 视频」中点「选择视频并加入」，从 Windows 对话框选择本机文件。支持选择 MP4、M4V、MOV、MKV、AVI、WMV、WebM，能否播放取决于文件编码和已安装的 Windows 解码器，推荐 H.264 MP4。导入时检查首帧，只在本机数据目录 `local-videos` 保存路径记录和封面。请保留原文件的位置，移动后需重新导入。移除页面不删除原视频。视频按原时长静音循环播放。

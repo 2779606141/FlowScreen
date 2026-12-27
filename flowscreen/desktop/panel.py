@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from PIL import Image, ImageDraw, ImageFont
 
-from . import liveface, scenes, wallpaper
+from . import layout, liveface, scenes, wallpaper
 from .appearance import RES, WEB, atomic, png, read, store
 from .config import CODEX
 from .conversion import Conversion, discard
@@ -78,7 +78,15 @@ BUILTINS = {
     "week": "一周日历",
 }
 PORT = 17863
-WEB_FILES = ("index.html", "style.css", "app.js", "wall.js", "wall.css")
+WEB_FILES = (
+    "index.html",
+    "style.css",
+    "app.js",
+    "wall.js",
+    "wall.css",
+    "layout.js",
+    "layout.css",
+)
 
 
 def web_version():
@@ -228,6 +236,7 @@ def upload(obj):
         canvas.paste(layer, ((480 - layer.width) // 2, 232 - layer.height // 2), layer)
     key = "u" + uuid.uuid4().hex
     MEDIA.mkdir(exist_ok=True)
+    atomic(media_path(key).with_suffix(".source"), raw)
     atomic(media_path(key), png(canvas))
     return key
 
@@ -268,6 +277,15 @@ class Controller:
             **self.custom,
             **{k: v["title"] for k, v in self.videos.items()},
         }
+        self.layouts = {}
+        for key, spec in self.cfg.get("layouts", {}).items():
+            if key in self.names:
+                try:
+                    self.layouts[key] = layout.validate(
+                        key, spec, self.videos.keys() | self.custom.keys()
+                    )
+                except (TypeError, ValueError):
+                    pass
         self.order = list(
             dict.fromkeys(
                 k
@@ -300,6 +318,8 @@ class Controller:
             scenes=self.scenes,
             generation=generation,
         )
+        if self.layouts:
+            cfg["layouts"] = self.layouts
         for attempt in range(4):
             try:
                 store(CONF, cfg)
@@ -344,6 +364,13 @@ class Controller:
                 taskCount=count,
                 uiRev=web_version(),
                 pages=dict(self.names),
+                layouts=self.layouts.copy(),
+                aspect={k: layout.aspect(media_path(k)) for k in self.custom},
+                legacy=[
+                    k
+                    for k in self.custom
+                    if not media_path(k).with_suffix(".source").is_file()
+                ],
                 videos={k: v["options"] for k, v in self.videos.items()},
                 loops={
                     k: dict(seconds=v.get("seconds", 5), revision=v.get("clip", ""))
@@ -469,6 +496,33 @@ class Controller:
                 self.videos[key] = dict(self.videos[key], title=title, options=options)
                 self.names[key] = title
                 self.save()
+            elif action == "layout":
+                k = data["id"]
+                if k not in self.names:
+                    raise ValueError("页面不存在")
+                if "preset" in data:
+                    kind = data["preset"]
+                    if kind not in ("current", "band", "full", "plain"):
+                        raise ValueError("模板无效")
+                    spec = layout.preset(
+                        self.layouts.get(k, {}).get("source") or k,
+                        self.styles[k],
+                        kind,
+                        self.videos.get(k, {}).get("options"),
+                    )
+                    if k in self.layouts:
+                        for field in ("fit", "panX", "panY", "zoom"):
+                            spec[field] = self.layouts[k][field]
+                else:
+                    spec = data["spec"]
+                spec = layout.validate(k, spec, self.videos.keys() | self.custom.keys())
+                previous = self.layouts
+                self.layouts = {**previous, k: spec}
+                try:
+                    self.save()
+                except OSError:
+                    self.layouts = previous
+                    raise
             elif action == "upload":
                 title = str(data["title"]).strip()[:16]
                 if not title:
@@ -478,6 +532,13 @@ class Controller:
                 result = upload(data)
                 self.names[result] = self.custom[result] = title
                 self.styles[result] = liveface.preset(result)
+                if data.get("layout") in ("full", "band"):
+                    self.layouts[result] = layout.preset(
+                        result,
+                        self.styles[result],
+                        data["layout"],
+                        fit="cover" if data.get("fit") == "cover" else "contain",
+                    )
                 self.save()
             elif action == "remove":
                 k = data["id"]
@@ -492,9 +553,22 @@ class Controller:
                     or k == self.mode
                 ):
                     raise ValueError("请先将素材移出轮换并切换到其他页面")
+                for page, spec in self.layouts.items():
+                    if (
+                        page != k
+                        and spec["source"] == k
+                        and spec["layers"]["media"]["on"]
+                    ):
+                        raise ValueError(
+                            f"请先在「{self.names[page]}」的自由布局中隐藏或更换此素材"
+                        )
+                for page, spec in list(self.layouts.items()):
+                    if page != k and spec["source"] == k:
+                        self.layouts[page] = dict(spec, source="")
                 self.names.pop(k)
                 self.custom.pop(k, None)
                 removed = self.videos.pop(k, None)
+                self.layouts.pop(k, None)
                 self.styles.pop(k)
                 self.save()
                 if wallpaper.SCENE.fullmatch(k):
@@ -509,6 +583,9 @@ class Controller:
                     file = media_path(k)
                     if file.exists():
                         file.rename(file.with_suffix(".bak"))
+                    source = file.with_suffix(".source")
+                    if source.exists():
+                        source.rename(file.with_suffix(".source.bak"))
             else:
                 raise ValueError("操作无效")
             return dict(**self.state(), result=result)
@@ -556,8 +633,8 @@ def serve(ctrl, port=PORT):
         def movie(self, key, sample):
             # A gallery preview has its own short-lived decoder. The main view
             # mirrors the active renderer, including widgets, without reopening MP4.
-            if not wallpaper.KEY.fullmatch(key) or (
-                not sample and key not in ctrl.videos
+            if (sample and not wallpaper.KEY.fullmatch(key)) or (
+                not sample and key not in ctrl.videos and key not in ctrl.layouts
             ):
                 return self.send({}, status=404)
             if sample and not samples.acquire(timeout=1):
@@ -594,7 +671,7 @@ def serve(ctrl, port=PORT):
                         if time.monotonic() - start < 1:
                             time.sleep(0.05)
                             continue
-                        pic = wallpaper.message("等待视频画面…")
+                        pic = wallpaper.message("等待画面…")
                     else:
                         start = time.monotonic()
                     data = wallpaper.jpeg(pic)
@@ -730,6 +807,8 @@ def serve(ctrl, port=PORT):
                     "/": "index.html",
                     "/app.js": "app.js",
                     "/wall.js": "wall.js",
+                    "/layout.js": "layout.js",
+                    "/layout.css": "layout.css",
                     "/wall.css": "wall.css",
                     "/style.css": "style.css",
                     "/glass.mp4": "glass.mp4",

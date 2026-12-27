@@ -309,6 +309,83 @@ class Desktop(unittest.TestCase):
         self.assertEqual(n.accept(RAW_PREVIOUS, 15), 0)
         self.assertEqual(n.accept(NEXT, 30), 1)
 
+    def test_layout_sources_and_originals(self):
+        from flowscreen.desktop import layout
+        from flowscreen.desktop.renderer import Renderer
+        from flowscreen.sources import Demo
+
+        r = Renderer(Demo(), demo=True)
+        self.addCleanup(r.close)
+        c = self.ctrl
+        data = io.BytesIO()
+        image = Image.new("RGB", (900, 300), "red")
+        image.paste("blue", (600, 0, 900, 300))
+        image.save(data, format="PNG")
+        key = c.apply(
+            dict(
+                action="upload",
+                title="Full",
+                layout="full",
+                fit="cover",
+                data=base64.b64encode(data.getvalue()).decode(),
+            )
+        )["result"]
+        self.assertEqual(layout.picture(self.p.media_path(key)).size, image.size)
+        self.assertEqual(c.layouts[key]["height"], 100)
+        self.assertTrue(c.layouts[key]["layers"]["date"]["on"])
+        spec = c.apply(dict(action="layout", id="perf", preset="current"))["layouts"][
+            "perf"
+        ]
+        import copy
+
+        spec = copy.deepcopy(spec)
+        spec.update(source=key, height=100, panX=100)
+        spec["layers"]["media"]["on"] = True
+        c.apply(dict(action="layout", id="perf", spec=spec))
+        c.change("perf")
+        output = r.compose(self.p.read(self.p.CONF))
+        self.assertEqual(output.getpixel((5, 5)), (0, 0, 255))
+        self.assertEqual(self.p.Controller().layouts["perf"], spec)
+        with self.assertRaises(ValueError):
+            c.apply(dict(action="remove", id=key))
+        for bad in (dict(zoom=0), dict(order=["media"]), dict(source="../image")):
+            with self.assertRaises(ValueError):
+                c.apply(dict(action="layout", id="perf", spec=dict(spec, **bad)))
+        c.apply(dict(action="layout", id="perf", spec=dict(spec, enabled=False)))
+        self.assertEqual(
+            r.compose(self.p.read(self.p.CONF)).getpixel((5, 5)), (0, 0, 0)
+        )
+        self.assertTrue(c.layouts[key]["enabled"])
+        spec.update(height=40, fit="contain")
+        band = layout.frame(image, layout.framing(spec))
+        self.assertEqual(band.size, (480, 192))
+        self.assertEqual(band.getpixel((5, 1)), (0, 0, 0))
+
+    def test_free_layout_cards(self):
+        from flowscreen.desktop import layout, wallpaper, liveface
+        from flowscreen.desktop.renderer import Renderer
+        from flowscreen.sources import Demo
+
+        r = Renderer(Demo(), demo=True)
+        self.addCleanup(r.close)
+        for k in self.p.BUILTINS:
+            state = self.ctrl.apply(dict(action="layout", id=k, preset="current"))
+            spec = state["layouts"][k]
+            spec["layers"][k]["clear"] = True
+            self.assertEqual(
+                r.compose(dict(last=k, layouts=state["layouts"])).size, (480, 480)
+            )
+        video = "v123"
+        spec = layout.preset(
+            video, liveface.preset(video), video=dict(wallpaper.DEFAULT, size=80)
+        )
+        self.assertTrue(layout.animated(layout.validate(video, spec, {video})))
+        spec["height"] = 40
+        options = wallpaper.Player.framing(layout.framing(spec))
+        self.assertEqual(
+            wallpaper.crop(Image.new("RGB", (1280, 720)), options).size, (480, 192)
+        )
+
     def test_frame_history(self):
         from flowscreen.desktop.renderer import Renderer
         from flowscreen.sources import Demo

@@ -148,8 +148,14 @@ def preview(port, *, standalone=False, ready=None, stopped=None):
                 if ready is not None:
                     ready(server.server_port)
                     ready = None
-                due = time.monotonic() + (0.055 if ctrl.mode in ctrl.videos else 1)
-            time.sleep(0.012 if ctrl.mode in ctrl.videos else 0.075)
+                spec = ctrl.layouts.get(ctrl.mode, {})
+                motion = (
+                    panel.layout.animated(spec)
+                    if spec.get("enabled")
+                    else ctrl.mode in ctrl.videos
+                )
+                due = time.monotonic() + (0.055 if motion else 1)
+            time.sleep(0.012 if motion else 0.075)
     except KeyboardInterrupt:
         pass
     finally:
